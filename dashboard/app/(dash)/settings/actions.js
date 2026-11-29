@@ -112,12 +112,19 @@ async function testNews(fd) {
   const id = await pick(fd, 'NAVER_CLIENT_ID');
   const secret = await pick(fd, 'NAVER_CLIENT_SECRET');
   if (!id || !secret) return { error: 'Client ID와 Secret이 모두 필요합니다. (없으면 Google 뉴스로 수집합니다)' };
-  const res = await fetch('https://openapi.naver.com/v1/search/news.json?query=%EC%B9%98%ED%82%A8&display=1', {
-    headers: { 'X-Naver-Client-Id': id, 'X-Naver-Client-Secret': secret }, signal: AbortSignal.timeout(15000), cache: 'no-store',
-  });
+  // NAVER API HUB(2026-07-31부터 신규 신청 창구) → 실패하면 예전 개발자센터 키 방식으로 한 번 더
+  const q = 'query=%EC%B9%98%ED%82%A8&display=1';
+  const opts = (headers) => ({ headers, signal: AbortSignal.timeout(15000), cache: 'no-store' });
+  let res = await fetch(`https://naverapihub.apigw.ntruss.com/search/v1/news?${q}`, opts({ 'X-NCP-APIGW-API-KEY-ID': id, 'X-NCP-APIGW-API-KEY': secret }));
+  let via = 'NAVER API HUB';
+  if (res.status === 401 || res.status === 403) {
+    const legacy = await fetch(`https://openapi.naver.com/v1/search/news.json?${q}`, opts({ 'X-Naver-Client-Id': id, 'X-Naver-Client-Secret': secret }));
+    if (legacy.ok) { res = legacy; via = '예전 개발자센터 키'; }
+  }
   const data = await res.json().catch(() => null);
-  if (res.ok) return { ok: `네이버 검색 API 정상 — '치킨' 뉴스 ${Number(data?.total || 0).toLocaleString('ko-KR')}건 검색됨` };
-  return { error: `실패 (HTTP ${res.status}) ${short(data?.errorMessage || data?.errorCode)}` };
+  if (res.ok) return { ok: `네이버 검색 정상 (${via}) — '치킨' 뉴스 ${Number(data?.total || 0).toLocaleString('ko-KR')}건 검색됨` };
+  const err = data?.error || data || {};
+  return { error: `실패 (HTTP ${res.status}) ${short(err.errorMessage || err.message || err.errorCode)} — API HUB에서 NAVER 검색 > 뉴스를 선택했는지, ID와 Secret이 바뀌지 않았는지 확인하세요.` };
 }
 
 export async function testSettings(_prev, fd) {

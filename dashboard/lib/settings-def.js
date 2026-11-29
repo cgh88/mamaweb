@@ -25,8 +25,8 @@ export const SETTING_GROUPS = [
   },
   {
     id: 'news',
-    title: '경쟁 브랜드 소식 (네이버 검색 API)',
-    desc: '네이버 개발자센터에서 애플리케이션을 등록하고 「검색」 API를 선택해 받은 값입니다. 비워 두면 Google 뉴스로 수집합니다.',
+    title: '경쟁 브랜드 소식 (네이버 검색 · NAVER API HUB)',
+    desc: '네이버 클라우드(ncloud.com) → NAVER API HUB에서 Application을 등록하고 「NAVER 검색 > 뉴스」를 선택해 받은 인증 정보입니다. (2026년 7월부터 네이버 개발자센터에서는 검색 API를 새로 신청할 수 없습니다) 비워 두면 Google 뉴스로 수집합니다.',
     test: true,
     items: [
       { key: 'NAVER_CLIENT_ID', label: 'Client ID', secret: true },

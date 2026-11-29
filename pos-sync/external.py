@@ -279,9 +279,19 @@ def classify(title):
     return '소식'
 
 
+# 네이버 검색 API: 2026-07-31부터 신규 신청은 NAVER API HUB(네이버 클라우드)에서만 가능 → HUB 주소·헤더 사용
+#   예전 개발자센터 키(openapi.naver.com, X-Naver-Client-*)는 2027-06-30 종료 — HUB에서 실패하면 예전 방식으로 한 번 더 시도
+NAVER_HUB_URL = 'https://naverapihub.apigw.ntruss.com/search/v1/news'
+NAVER_LEGACY_URL = 'https://openapi.naver.com/v1/search/news.json'
+
+
 def search_naver(query, cid, secret):
-    r = requests.get('https://openapi.naver.com/v1/search/news.json', params={'query': query, 'display': 50, 'sort': 'date'},
-                     headers={**UA, 'X-Naver-Client-Id': cid, 'X-Naver-Client-Secret': secret}, timeout=20)
+    params = {'query': query, 'display': 50, 'sort': 'date'}
+    r = requests.get(NAVER_HUB_URL, params=params, timeout=20,
+                     headers={**UA, 'X-NCP-APIGW-API-KEY-ID': cid, 'X-NCP-APIGW-API-KEY': secret})
+    if r.status_code in (401, 403):
+        r = requests.get(NAVER_LEGACY_URL, params=params, timeout=20,
+                         headers={**UA, 'X-Naver-Client-Id': cid, 'X-Naver-Client-Secret': secret})
     r.raise_for_status()
     for it in r.json().get('items', []):
         src = re.sub(r'^https?://(www\.)?', '', it.get('originallink') or '').split('/')[0] or None

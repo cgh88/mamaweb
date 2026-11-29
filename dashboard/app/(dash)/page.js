@@ -228,7 +228,7 @@ export default async function OverviewPage({ searchParams }) {
             {hotStories.length === 0 ? <div className="empty">새 소식이 없습니다.</div> : (
               <div className="stories">
                 {hotStories.map((s) => (
-                  <div key={s.story} className="story" style={{ gridTemplateColumns: '78px 1fr' }}>
+                  <div key={s.story} className="story compact">
                     <div><b className="small">{s.brand}</b><br /><span className={s.kind === '신메뉴' ? 'tag menu' : 'tag ev'}>{s.kind}</span></div>
                     <div>
                       <a href={s.link} target="_blank" rel="noopener noreferrer">{s.title}</a>

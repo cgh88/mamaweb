@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { PERIODS } from '@/lib/period';
 import AmountSwitch from './AmountSwitch';
+import { AMOUNTS } from '@/lib/amount';
 
 /**
  * 기간·매장·비교 기준 필터. 상태는 URL 쿼리에 저장 (링크 공유·새로고침 시 유지)
@@ -16,6 +17,18 @@ export default function FilterBar({ periodKey, from, to, periods, cmp, stores, s
   const sp = useSearchParams();
   const [custom, setCustom] = useState(periodKey === 'custom');
   const [range, setRange] = useState({ from, to });
+  const [open, setOpen] = useState(false); // 모바일: 기본 접힘, 요약 줄을 눌러 펼침
+
+  const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8)}`;
+  const periodLabel = periodKey === 'custom' ? '직접 선택' : PERIODS.find((x) => x.key === periodKey)?.label;
+  const store = sp.get('store');
+  const summary = [
+    `${periodLabel ? `${periodLabel} ` : ''}${from === to ? md(from) : `${md(from)}~${md(to)}`}`,
+    stores ? (store === 'all' ? '폐점 포함 전체' : store || '운영 매장 전체') : null,
+    ...selects.map((s) => s.options.find(([v]) => v === (sp.get(s.name) || ''))?.[1]).filter((v) => v && !/^전체/.test(v)),
+    amount ? AMOUNTS[amount]?.label : null,
+    cmp === 'yoy' ? '전년 대비' : null,
+  ].filter(Boolean);
 
   const go = (changes) => {
     const p = new URLSearchParams(sp.toString());
@@ -27,7 +40,12 @@ export default function FilterBar({ periodKey, from, to, periods, cmp, stores, s
   };
 
   return (
-    <div className="bar">
+    <div className={open ? 'bar open' : 'bar'}>
+      <button type="button" className="bar-toggle" aria-expanded={open} aria-controls="filter-body" onClick={() => setOpen(!open)}>
+        <span className="bar-sum">{summary.join(' · ')}</span>
+        <span className="bar-act">{open ? '접기 ▲' : '조회 조건 ▼'}</span>
+      </button>
+      <div className="bar-body" id="filter-body">
       <div className="seg" role="group" aria-label="기간">
         {PERIODS.filter((x) => periods.includes(x.key)).map((x) => (
           <button key={x.key} type="button" className={periodKey === x.key && !custom ? 'on' : ''}
@@ -71,6 +89,7 @@ export default function FilterBar({ periodKey, from, to, periods, cmp, stores, s
         </div>
       )}
       {extra && <span className="small muted push">{extra}</span>}
+      </div>
     </div>
   );
 }
