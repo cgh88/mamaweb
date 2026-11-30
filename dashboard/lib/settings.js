@@ -25,10 +25,11 @@ export async function settingValue(key) {
 export { hasMasterKey, SETTING_DEFS };
 
 /** 설정 변경 이력 */
-export async function settingHistory(limit = 15) {
+export async function settingHistory(limit = 20) {
   return q(
-    `SELECT a.at, a.action, a.detail, u.username FROM dash_audit a LEFT JOIN dash_users u ON u.id = a.user_id
-     WHERE a.action LIKE 'setting_%' ORDER BY a.at DESC LIMIT $1`, [limit]);
+    `SELECT a.at, a.action, a.detail, a.ip, u.username FROM dash_audit a LEFT JOIN dash_users u ON u.id = a.user_id
+     WHERE a.action LIKE 'setting_%' OR a.action LIKE 'access_%' OR a.action LIKE 'passkey_%' OR a.action = 'super_access_blocked'
+     ORDER BY a.at DESC LIMIT $1`, [limit]);
 }
 
 /** 수집 상태 (운영 점검용) */

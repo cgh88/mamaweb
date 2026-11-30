@@ -2,18 +2,40 @@ import { requireSuper } from '@/lib/auth';
 import { hasMasterKey, opsStatus, settingHistory, settingRows } from '@/lib/settings';
 import { SETTING_GROUPS } from '@/lib/settings-def';
 import SettingsForm from './SettingsForm';
+import AccessPanel from './AccessPanel';
+import { accessState } from '@/lib/access';
+import { userPasskeys } from '@/lib/passkey';
 
 export const metadata = { title: '설정 · 마마치킨' };
 export const dynamic = 'force-dynamic';
 
 const fmt = (ts) => (ts ? new Date(ts).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', year: '2-digit', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-');
-const ACTIONS = { setting_updated: '설정 저장', setting_tested: '연결 테스트', setting_imported: '서버 .env에서 가져오기' };
+const ACTIONS = {
+  setting_updated: '설정 저장', setting_tested: '연결 테스트', setting_imported: '서버 .env에서 가져오기',
+  access_restrict: '접근 제한', access_ip_added: '허용 IP 추가', access_ip_deleted: '허용 IP 삭제',
+  passkey_added: '패스키 등록', passkey_deleted: '패스키 삭제', super_access_blocked: '접근 차단',
+};
+const historyText = (h) => {
+  const d = h.detail || {};
+  switch (h.action) {
+    case 'setting_imported': return (d.keys || []).join(', ');
+    case 'setting_updated': return (d.changes || []).map((c) => `${c.key} ${c.change}`).join(', ');
+    case 'setting_tested': return `${d.group || ''} ${d.ok ? '성공' : '실패'}`;
+    case 'access_restrict': return d.on ? '켬' : '끔';
+    case 'access_ip_added': case 'access_ip_deleted': return `${d.cidr || ''} ${d.label || ''}`;
+    case 'passkey_added': case 'passkey_deleted': return d.label || '';
+    case 'super_access_blocked': return `${h.ip || ''} ${d.reason === 'no_passkey' ? '허용 IP 아님 · 패스키 없음' : d.reason || ''}`;
+    default: return '';
+  }
+};
 // 클라이언트로 보낼 수 있는 값만 (정규식·함수 제외)
 const plain = (it) => ({ key: it.key, label: it.label, secret: !!it.secret, help: it.help || '', multiline: !!it.multiline, placeholder: it.placeholder || '' });
 
 export default async function SettingsPage() {
-  await requireSuper();
-  const [current, history, ops] = await Promise.all([settingRows(), settingHistory(), opsStatus()]);
+  const user = await requireSuper();
+  const [current, history, ops, access, passkeys] = await Promise.all([
+    settingRows(), settingHistory(), opsStatus(), accessState(user), userPasskeys(user.id).catch(() => []),
+  ]);
   const keyOk = hasMasterKey();
   const { pos, ext } = ops;
 
@@ -61,8 +83,13 @@ export default async function SettingsPage() {
         </section>
       ))}
 
+      <section className="panel" id="access">
+        <div className="ph"><h2>슈퍼관리자 접근 제한</h2><span className="small muted">허용 IP · 패스키</span></div>
+        <AccessPanel access={JSON.parse(JSON.stringify(access))} passkeys={JSON.parse(JSON.stringify(passkeys))} />
+      </section>
+
       <section className="panel">
-        <div className="ph"><h2>변경 이력</h2><span className="small muted">최근 15건 · 비밀값은 기록하지 않음</span></div>
+        <div className="ph"><h2>변경 이력</h2><span className="small muted">최근 20건 · 비밀값은 기록하지 않음</span></div>
         {history.length === 0 ? <div className="empty">아직 변경 이력이 없습니다.</div> : (
           <div className="scroll">
             <table>
@@ -73,11 +100,7 @@ export default async function SettingsPage() {
                     <td className="l" style={{ whiteSpace: 'nowrap' }}>{fmt(h.at)}</td>
                     <td className="l">{h.username || '-'}</td>
                     <td className="l">{ACTIONS[h.action] || h.action}</td>
-                    <td className="l small">
-                      {h.action === 'setting_imported' ? (h.detail?.keys || []).join(', ') : h.action === 'setting_updated'
-                        ? (h.detail?.changes || []).map((c) => `${c.key} ${c.change}`).join(', ')
-                        : `${h.detail?.group || ''} ${h.detail?.ok ? '성공' : '실패'}`}
-                    </td>
+                    <td className="l small">{historyText(h)}</td>
                   </tr>
                 ))}
               </tbody>

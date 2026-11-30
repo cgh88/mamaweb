@@ -136,6 +136,41 @@ CREATE TABLE IF NOT EXISTS dash_feedback (
 );
 CREATE INDEX IF NOT EXISTS dash_feedback_status ON dash_feedback (status, created_at DESC);
 
+-- ---------------------------------------------------------------- 슈퍼관리자 접근 제한 (설정 화면)
+--   SUPER_ACCESS_RESTRICT = 'on'(dash_setting)이면 슈퍼관리자는 허용 IP에서 접속하거나 등록한 패스키로 로그인했을 때만 사용 가능
+CREATE TABLE IF NOT EXISTS dash_access_ip (
+  id         SERIAL PRIMARY KEY,
+  cidr       CIDR NOT NULL UNIQUE,              -- 단일 IP는 /32 (IPv6 /128)
+  label      TEXT,
+  created_by INTEGER REFERENCES dash_users (id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- 패스키(WebAuthn) — 공개키만 저장 (지문·얼굴 정보는 기기 밖으로 나오지 않음)
+CREATE TABLE IF NOT EXISTS dash_passkey (
+  id            SERIAL PRIMARY KEY,
+  user_id       INTEGER NOT NULL REFERENCES dash_users (id) ON DELETE CASCADE,
+  credential_id TEXT NOT NULL UNIQUE,           -- base64url
+  public_key    BYTEA NOT NULL,
+  counter       BIGINT NOT NULL DEFAULT 0,
+  transports    TEXT[],
+  device_type   TEXT,
+  backed_up     BOOLEAN,
+  label         TEXT NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_used_at  TIMESTAMPTZ
+);
+-- 패스키 등록·로그인용 일회용 challenge (5분)
+CREATE TABLE IF NOT EXISTS dash_webauthn_challenge (
+  token_hash TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES dash_users (id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL CHECK (kind IN ('register', 'login')),
+  challenge  TEXT NOT NULL,
+  label      TEXT,
+  expires_at TIMESTAMPTZ NOT NULL
+);
+-- 패스키로 로그인한 세션 (패스키를 지우면 그 세션의 패스키 인증도 사라짐)
+ALTER TABLE dash_sessions ADD COLUMN IF NOT EXISTS passkey_id INTEGER REFERENCES dash_passkey (id) ON DELETE SET NULL;
+
 -- 대시보드 접속 계정(mamadash) 권한: 매출 데이터는 조회만, 매핑·매장 정보와 대시보드 테이블만 수정
 DO $$
 BEGIN
@@ -143,7 +178,7 @@ BEGIN
     EXECUTE 'GRANT USAGE ON SCHEMA public TO mamadash';
     EXECUTE 'GRANT SELECT ON ALL TABLES IN SCHEMA public TO mamadash';
     EXECUTE 'GRANT INSERT, UPDATE ON pos_menu_map, store_info TO mamadash';
-    EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON dash_users, dash_sessions, dash_audit, dash_setting, dash_feedback TO mamadash';
+    EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON dash_users, dash_sessions, dash_audit, dash_setting, dash_feedback, dash_access_ip, dash_passkey, dash_webauthn_challenge TO mamadash';
     EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON inv_ingredient, inv_recipe, inv_stock_count, inv_receipt, inv_safety, ext_event TO mamadash';
     EXECUTE 'GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO mamadash';
     -- 이후 새로 만드는 테이블·뷰도 조회 가능하도록
