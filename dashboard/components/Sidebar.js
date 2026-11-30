@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { logout } from '@/app/login/actions';
 
 const NAV = [
@@ -13,9 +14,28 @@ const NAV = [
 
 export default function Sidebar({ username, isSuper = false, status, alerts = { low: 0, warn: 0 }, newEvents = 0, newFeedback = 0 }) {
   const path = usePathname();
+  const [open, setOpen] = useState(false); // 모바일: 삼선 버튼으로 메뉴 열기
+  useEffect(() => { setOpen(false); }, [path]);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+  const badgeTotal = (isSuper ? newFeedback : 0) + newEvents + alerts.low + alerts.warn;
+  const current = NAV.flatMap(([, items]) => items).find(([href]) => href === path)?.[1];
+
   return (
-    <aside className="side">
-      <div className="brand"><b>MAMA CHICKEN</b><span>매출 관리 · {isSuper ? '슈퍼관리자' : '관리자'}</span></div>
+    <aside className={open ? 'side open' : 'side'}>
+      <div className="side-top">
+        <div className="brand"><b>MAMA CHICKEN</b><span>매출 관리 · {isSuper ? '슈퍼관리자' : '관리자'}{current ? <em className="side-cur"> · {current}</em> : null}</span></div>
+        <button type="button" className="menu-btn" aria-expanded={open} aria-controls="side-menu" aria-label={open ? '메뉴 닫기' : '메뉴 열기'} onClick={() => setOpen(!open)}>
+          <span className={open ? 'burger x' : 'burger'} aria-hidden="true"><i /><i /><i /></span>
+          {!open && badgeTotal > 0 && <span className="menu-dot" aria-hidden="true">{badgeTotal}</span>}
+        </button>
+      </div>
+      {open && <button type="button" className="side-backdrop" aria-label="메뉴 닫기" tabIndex={-1} onClick={() => setOpen(false)} />}
+      <div className="side-menu" id="side-menu">
       <nav className="nav" aria-label="대시보드 메뉴">
         {NAV.map(([group, items]) => (
           <div key={group} style={{ display: 'contents' }}>
@@ -48,6 +68,7 @@ export default function Sidebar({ username, isSuper = false, status, alerts = { 
           <Link href="/account">비밀번호</Link>
           <form action={logout}><button type="submit">로그아웃</button></form>
         </span>
+      </div>
       </div>
     </aside>
   );
