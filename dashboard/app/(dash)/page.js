@@ -1,6 +1,7 @@
 import ExportButton from '@/components/ExportButton';
 import Link from 'next/link';
 import FilterBar from '@/components/FilterBar';
+import ScrollEnd from '@/components/ScrollEnd';
 import { requireUser } from '@/lib/auth';
 import { getAmount } from '@/lib/amount-server';
 import { addDays, parsePeriod, todayKst } from '@/lib/period';
@@ -125,7 +126,7 @@ export default async function OverviewPage({ searchParams }) {
             {best.i >= 0 && <span>최고 {bars[best.i].label} {won(best.rev)}원</span>}
           </div>
         </div>
-        <div className="scroll">
+        <ScrollEnd dep={`${p.to}|${store || ''}|${p.cmp || ''}`}>
           <div className="chart" style={{ minWidth: 520 }}>
             {bars.map((b, i) => (
               <div key={i} className="col" title={b.title}>
@@ -138,7 +139,7 @@ export default async function OverviewPage({ searchParams }) {
               </div>
             ))}
           </div>
-        </div>
+        </ScrollEnd>
         <div className="small muted">기간 마지막 날까지 최근 {CHART_DAYS}일을 보여줍니다.{partialChart && ' 선택 기간에 든 날짜는 굵게 표시합니다.'} 막대에 마우스를 올리면 그날 매출·주문 수·객단가와 비교 값을 볼 수 있습니다. 주말·공휴일 날짜는 붉게 표시하고, 아래에 🎌 공휴일 · 📌 매장 이벤트 · 🌧️ 비(서울 관측)를 표시합니다.</div>
       </section>
 
