@@ -207,6 +207,7 @@ function storeItemWhere(store, params) {
   return `store_code IN (SELECT store_code FROM store_info WHERE status = '운영')`;
 }
 
+/** 기간 내 판매 메뉴 전체 (상위 15개 자르기·표 필터는 lib/menu-filter.js) */
 export async function menuRanking(p, store, tab) {
   const params = [];
   const curW = itemWhere(p.from, p.to, store, params);
@@ -217,7 +218,7 @@ export async function menuRanking(p, store, tab) {
                 FROM v_pos_sales_item WHERE ${curW} AND ${tabW} GROUP BY 1),
           b AS (SELECT std_name, sum(qty) AS qty FROM v_pos_sales_item WHERE ${prevW} AND ${tabW} GROUP BY 1)
      SELECT c.*, COALESCE(b.qty, 0) AS prev_qty FROM c LEFT JOIN b USING (std_name)
-     WHERE c.qty > 0 ORDER BY c.qty DESC LIMIT 15`,
+     WHERE c.qty > 0 ORDER BY c.qty DESC, c.std_name`,
     params,
   );
 }

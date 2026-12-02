@@ -7,6 +7,7 @@ import {
   MENU_TAB_NAMES, attachRates, byApp, byType, dailyRecent, exportDailyStore, exportMenuSales, heatmap, menuMix, menuRanking,
   monthlyByStore, orderItems, orderList, overview, storeBreakdown, typeByChannel, typeTrend, weeklyTop,
 } from '@/lib/queries';
+import { filterRanking } from '@/lib/menu-filter';
 import { channelLabel, parseOrderFilters } from '../orders/filters';
 
 export const dynamic = 'force-dynamic';
@@ -162,12 +163,15 @@ async function channelSheets(wb, p, store, amt) {
 
 async function menuSheets(wb, p, store, sp) {
   const tab = MENU_TAB_NAMES.includes(sp.tab) ? sp.tab : '전체';
-  const [ranking, mix, attach, weekly] = await Promise.all([menuRanking(p, store, tab), menuMix(p, store), attachRates(p, store), weeklyTop(p.to, store)]);
+  const [allRanking, mix, attach, weekly] = await Promise.all([menuRanking(p, store, tab), menuMix(p, store), attachRates(p, store), weeklyTop(p.to, store)]);
+  const flt = filterRanking(allRanking, sp);
+  const ranking = flt.rows;
+  const fltNote = flt.active ? `필터: ${[flt.name && `메뉴 '${flt.name}'`, flt.cat && `분류 ${flt.cat}`].filter(Boolean).join(', ')} (순위는 필터 전 기준)` : '상위 15개';
   addTable(wb, `메뉴 순위(${tab})`, [
-    { header: '순위', key: (r) => ranking.indexOf(r) + 1, width: 6 }, { header: '메뉴', key: 'std_name', width: 26 }, { header: '분류', key: 'category', width: 12 },
+    { header: '순위', key: 'rank', width: 6 }, { header: '메뉴', key: 'std_name', width: 26 }, { header: '분류', key: 'category', width: 12 },
     { header: '수량', key: 'qty', fmt: 'qty' }, { header: '비교 기간 수량', key: 'prev_qty', fmt: 'qty', width: 14 },
     { header: '증감률(%)', key: (r) => (Number(r.prev_qty) ? Math.round((r.qty / r.prev_qty - 1) * 1000) / 10 : null), fmt: 'pct', width: 11 },
-  ], ranking, { title: `메뉴 분석 · ${p.label}`, notes: [`비교: ${p.cmpLabel}`, '수량 기준, 옵션 제외, 상위 15개'] });
+  ], ranking, { title: `메뉴 분석 · ${p.label}`, notes: [`비교: ${p.cmpLabel}`, '수량 기준, 옵션 제외', fltNote] });
   const cutT = mix.cuts.reduce((s, r) => s + r.qty, 0);
   const flT = mix.flavors.reduce((s, r) => s + r.qty, 0);
   addTable(wb, '부위·맛 구성', [

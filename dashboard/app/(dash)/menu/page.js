@@ -1,10 +1,12 @@
 import ExportButton from '@/components/ExportButton';
 import Link from 'next/link';
 import FilterBar from '@/components/FilterBar';
+import { MenuCategoryFilter, MenuNameFilter } from '@/components/MenuHeadFilter';
 import { requireUser } from '@/lib/auth';
 import { parsePeriod, withParams } from '@/lib/period';
 import { MENU_TAB_NAMES, attachRates, menuMix, menuRanking, storeOptions, weeklyTop } from '@/lib/queries';
 import { delta, pct, won } from '@/lib/format';
+import { filterRanking } from '@/lib/menu-filter';
 
 export const metadata = { title: '메뉴 분석 · 마마치킨' };
 
@@ -17,9 +19,11 @@ export default async function MenuPage({ searchParams }) {
   const p = parsePeriod(sp);
   const store = sp.store || '';
   const tab = MENU_TAB_NAMES.includes(sp.tab) ? sp.tab : '전체';
-  const [stores, ranking, mix, attach, weekly] = await Promise.all([
+  const [stores, allRanking, mix, attach, weekly] = await Promise.all([
     storeOptions(), menuRanking(p, store, tab), menuMix(p, store), attachRates(p, store), weeklyTop(p.to, store),
   ]);
+  const flt = filterRanking(allRanking, sp);
+  const ranking = flt.rows;
   const maxQ = Math.max(1, ...ranking.map((r) => r.qty));
   const cutTotal = mix.cuts.reduce((s, r) => s + r.qty, 0);
   const cutMax = Math.max(1, ...mix.cuts.map((r) => r.qty));
@@ -49,23 +53,24 @@ export default async function MenuPage({ searchParams }) {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr)', gap: 16 }} className="menu-grid">
         <section className="panel">
-          <div className="ph"><h2>판매 순위</h2><span className="small muted">수량</span></div>
+          <div className="ph"><h2>판매 순위</h2><span className="small muted">{flt.active ? <>{flt.total}개 중 {ranking.length}개 · <Link scroll={false} href={withParams(sp, { mq: '', mcat: '' })}>필터 해제</Link></> : `수량 · ${flt.total}개 중 상위 ${ranking.length}개`}</span></div>
           <div className="tabs" role="group" aria-label="분류">
-            {MENU_TAB_NAMES.map((t) => <Link key={t} scroll={false} className={t === tab ? 'on' : ''} href={withParams(sp, { tab: t === '전체' ? '' : t })}>{t}</Link>)}
+            {MENU_TAB_NAMES.map((t) => <Link key={t} scroll={false} className={t === tab ? 'on' : ''} href={withParams(sp, { tab: t === '전체' ? '' : t, mcat: '' })}>{t}</Link>)}
           </div>
-          {ranking.length === 0 ? <div className="empty">이 기간에 판매가 없습니다.</div> : (
+          {ranking.length === 0 && !flt.active ? <div className="empty">이 기간에 판매가 없습니다.</div> : (
             <div className="scroll">
-              <table>
-                <thead><tr><th className="l">#</th><th className="l">메뉴</th><th className="l">분류</th><th>수량</th><th>비교 대비</th></tr></thead>
+              <table className="ranking">
+                <thead><tr><th className="l">#</th><th className="l">메뉴<MenuNameFilter /></th><th className="l">분류<MenuCategoryFilter cats={flt.cats} /></th><th>수량</th><th>비교 대비</th></tr></thead>
                 <tbody>
-                  {ranking.map((r, i) => {
+                  {ranking.length === 0 && <tr><td colSpan={5} className="l muted">조건에 맞는 메뉴가 없습니다.</td></tr>}
+                  {ranking.map((r) => {
                     const d = delta(r.qty, r.prev_qty);
                     return (
                       <tr key={r.std_name}>
-                        <td className="l"><span className={i < 3 ? 'rk top' : 'rk'}>{i + 1}</span></td>
+                        <td className="l"><span className={r.rank <= 3 ? 'rk top' : 'rk'}>{r.rank}</span></td>
                         <td className="l" style={{ whiteSpace: 'normal' }}><b>{r.std_name}</b> <span className={r.web ? 'tag web' : 'tag'}>{r.web ? '홈페이지 메뉴' : '표준명'}</span></td>
                         <td className="l muted">{r.category}</td>
-                        <td><span style={{ display: 'inline-block', height: 8, borderRadius: 4, background: '#E5482B', width: Math.round((r.qty / maxQ) * 90), marginRight: 8, verticalAlign: 'middle' }} />{won(r.qty)}</td>
+                        <td><span className="qbar" style={{ display: 'inline-block', height: 8, borderRadius: 4, background: '#E5482B', width: Math.round((r.qty / maxQ) * 90), marginRight: 8, verticalAlign: 'middle' }} />{won(r.qty)}</td>
                         <td><span className={d.cls}>{d.text}</span></td>
                       </tr>
                     );
