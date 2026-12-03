@@ -20,7 +20,7 @@ const PER_ORDER = `
       AND NOT (COALESCE(id_menuname, '') = '' AND COALESCE(qtyprice, 0) = 0 AND COALESCE(sumprice, 0) = 0)
     GROUP BY 1),
   x AS (
-    SELECT o.store_name, o.sale_date, o.order_date, o.inv_seq, o.order_kind, o.gross_amt, o.grand_total, o.tax_tot, o.sub_tot, d.items,
+    SELECT o.store_name, o.sale_date, o.order_date, o.inv_seq, o.pos_no, o.order_kind, o.gross_amt, o.grand_total, o.tax_tot, o.sub_tot, d.items,
            COALESCE(d.menu_amt, 0) AS menu_amt, COALESCE(d.menu_amt, 0) - o.gross_amt AS diff,
            CASE WHEN o.sale_stat = 'Y' THEN 'void' WHEN o.gross_amt = 0 THEN 'zero' ELSE 'lines' END AS reason
     FROM v_pos_order o LEFT JOIN d USING (inv_seq) WHERE o.sale_date BETWEEN $1 AND $2)`;
@@ -31,9 +31,9 @@ export async function reportDiff(from, to) {
     q(`${PER_ORDER} SELECT store_name, sum(menu_amt)::float8 AS menu, sum(gross_amt)::float8 AS gross, sum(grand_total)::float8 AS paid,
                            sum(tax_tot)::float8 AS tax, sum(sub_tot)::float8 AS net, count(*)::int AS orders FROM x GROUP BY 1`, [from, to]),
     q(`${PER_ORDER} SELECT store_name, reason AS key, count(*)::int AS n, sum(diff)::float8 AS amt FROM x WHERE diff <> 0 GROUP BY 1, 2`, [from, to]),
-    q(`${PER_ORDER}, n AS (SELECT *, row_number() OVER (PARTITION BY store_name ORDER BY abs(diff) DESC, inv_seq) AS rn FROM x WHERE diff <> 0)
-       SELECT store_name, sale_date, to_char(order_date, 'YYYY-MM-DD HH24:MI') AS order_time, inv_seq, order_kind, reason, items,
-              menu_amt::float8, gross_amt::float8, diff::float8 FROM n WHERE rn <= 200 ORDER BY inv_seq`, [from, to]),
+    q(`${PER_ORDER}, n AS (SELECT *, row_number() OVER (PARTITION BY store_name, reason ORDER BY abs(diff) DESC, inv_seq) AS rn FROM x WHERE diff <> 0)
+       SELECT store_name, sale_date, to_char(order_date, 'YYYY-MM-DD HH24:MI') AS order_time, inv_seq, pos_no, order_kind, reason, items,
+              menu_amt::float8, gross_amt::float8, diff::float8 FROM n WHERE rn <= 100 ORDER BY inv_seq`, [from, to]),
   ]);
   return Object.fromEntries(totals.map((t) => [t.store_name, {
     ...t,

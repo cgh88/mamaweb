@@ -280,11 +280,12 @@ tr:has(.thf) th { vertical-align: top; }
 .rpt .k-mild, .tag.k-mild { background: #0062A8; color: #fff; }
 .rpt .k-spicy, .tag.k-spicy { background: #D40000; color: #fff; }
 .diff-lead { margin: 0; font-size: 14px; line-height: 1.65; max-width: 860px; }
-.diff-grid { display: flex; flex-wrap: wrap; gap: 20px 32px; align-items: flex-start; }
-.diff-why { margin: 0; flex: 1 1 300px; display: flex; flex-direction: column; gap: 14px; font-size: 14px; line-height: 1.6; }
-.diff-why dt { font-weight: 700; }
-.diff-why dd { margin: 2px 0 0; color: var(--ink-2); }
-.diff-items { min-width: 200px; white-space: normal; }
+.diff-why { display: flex; flex-direction: column; gap: 6px; }
+.diff-why h3 { margin: 0; font-size: 15px; }
+.diff-why p { margin: 0 0 4px; font-size: 14px; line-height: 1.6; color: var(--ink-2); max-width: 860px; }
+.diff-why .nw { white-space: nowrap; }
+.diff-why th, .diff-why td { font-size: 13px; padding-left: 6px; padding-right: 6px; }
+.diff-why .diff-items { min-width: 130px; white-space: normal; }
 .rpt-detail .nm { white-space: normal; min-width: 180px; max-width: 420px; }
 @media (max-width: 900px) { .rpt-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 @media (max-width: 700px) { .rpt, .rpt.wide { width: 100%; } .rpt th, .rpt td { padding: 6px 5px; font-size: 13px; } }

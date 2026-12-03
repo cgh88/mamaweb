@@ -230,10 +230,10 @@ function reportDiffSheets(wb, rp, diffs) {
   const orders = stores.flatMap((d) => d.list);
   if (!orders.length) return;
   addTable(wb, '금액이 다른 주문', [
-    { header: '매장', key: 'store_name', width: 14 }, { header: '주문 시각', key: (o) => o.order_time || o.sale_date, width: 18 }, { header: '주문번호', key: 'inv_seq', width: 22 },
+    { header: '매장', key: 'store_name', width: 14 }, { header: '영업일', key: 'sale_date', width: 12 }, { header: '주문 시각', key: 'order_time', width: 18 }, { header: '주문번호', key: 'inv_seq', width: 22 }, { header: 'POS', key: 'pos_no', width: 6 },
     { header: '주문 구분', key: 'order_kind', width: 12 }, { header: '이유', key: (o) => DIFF_REASONS[o.reason][0], width: 26 }, { header: '메뉴', key: 'items', width: 60 },
     WON('리포트', 'menu_amt'), WON('매출 현황', 'gross_amt'), WON('차이', 'diff'),
-  ], orders, { notes: ['매장마다 차이가 큰 순으로 200건까지'] });
+  ], orders, { notes: ['매장·이유마다 차이가 큰 순으로 100건까지'] });
 }
 
 export async function GET(req) {

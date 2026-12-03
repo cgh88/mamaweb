@@ -55,7 +55,7 @@ export default async function OrdersPage({ searchParams }) {
       />
       <form method="get" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {Object.entries(keep).filter(([k]) => k !== 'q').map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-        <input type="search" name="q" defaultValue={f.search} placeholder="메뉴명으로 주문 찾기 (원래 표기·표준 메뉴)" aria-label="메뉴 검색"
+        <input type="search" name="q" defaultValue={f.search} placeholder="메뉴명 또는 주문번호로 찾기" aria-label="메뉴 검색"
           style={{ flex: '1 1 260px', minHeight: 40, border: '1px solid #DDD6CD', borderRadius: 8, padding: '0 12px' }} />
         <button className="btn" type="submit">검색</button>
         {f.search && <Link className="btn" href={withParams(keep, { q: '' })}>검색 해제</Link>}
