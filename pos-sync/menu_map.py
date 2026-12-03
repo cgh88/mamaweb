@@ -194,6 +194,7 @@ CHICKEN_HINT = re.compile(r'치킨|후라이드|윙봉|순살|한마리|반마�
 NOT_CHICKEN = re.compile(r'버거|콘립|감자|떡볶이|소떡|핫도그|치킨무|볼$|볼\(|너겟|나초|어니언|웨지|포테이토|해쉬|해시|버켓'
                          r'|새우|튀김|닭발|오징어|먹태|멘보샤')
 SET_MENU = re.compile(r'세트|플래터|\+|이벤트|치맥')
+CUT_SELECT = re.compile(r'(1\.2kg한마리뼈?|순살)$')
 REQUEST = re.compile(r'빼주세요|주세요|해주세요|적게|많이|요청|따로|안넣|빼고')
 
 
@@ -314,6 +315,11 @@ class Classifier:
             if sauce and not CHICKEN_HINT.search(n.replace('치킨', '')):
                 return {**r, 'is_option': True, 'menu_item_id': self.base.get(sauce), 'category': '옵션(소스선택)',
                         'flavor': sauce, 'std': sauce}
+            return {**r, 'is_option': True, 'category': '옵션', 'std': None}
+
+        # 배달앱 부위 선택 줄 '1.2kg 한마리'·'순살' (0원~+1,000원): 본품(마마양념치킨 등)이 따로 있어 치킨으로 세면 이중 집계
+        # (2025-02~2026-12 해당 주문 모두 같은 주문에 치킨 본품이 있음을 확인)
+        if src == 'APP' and price < 10000 and CUT_SELECT.match(n):
             return {**r, 'is_option': True, 'category': '옵션', 'std': None}
 
         if src == 'POS' and price == 0 and REQUEST.search(n):
