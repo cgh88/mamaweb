@@ -98,7 +98,7 @@ export default async function OverviewPage({ searchParams }) {
       <div className="head">
         <div>
           <h1>매출 현황</h1>
-          <div className="muted">{p.label} · {amt.label} 기준 ({amt.desc}, 취소 차감)</div>
+          <div className="muted">{p.label} · {amt.label} 기준 ({amt.desc}, 취소 차감) · <a href="/report#diff">리포트와 금액이 다른 이유</a></div>
         </div>
         <ExportButton view="overview" sp={sp} />
       </div>

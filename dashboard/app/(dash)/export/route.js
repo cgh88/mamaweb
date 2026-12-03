@@ -9,6 +9,7 @@ import {
 } from '@/lib/queries';
 import { filterRanking } from '@/lib/menu-filter';
 import { buildMenuReport, reportPeriod } from '@/lib/menu-report';
+import { DIFF_REASONS, diffSteps, reportDiff } from '@/lib/report-diff';
 import { addMenuReportSheet } from '@/lib/menu-report-excel';
 import { channelLabel, parseOrderFilters } from '../orders/filters';
 
@@ -217,6 +218,24 @@ async function timeSheets(wb, p, store, sp, amt) {
   await addDailyRaw(wb, p, store);
 }
 
+/** 리포트 합계와 매출 현황의 차이 설명 */
+function reportDiffSheets(wb, rp, diffs) {
+  const stores = Object.values(diffs);
+  addTable(wb, '매출 현황과 차이', [
+    { header: '매장', key: 'store', width: 14 }, { header: '항목', key: 'name', width: 34 }, { header: '금액', key: 'amt', fmt: 'won', width: 16 },
+  ], stores.flatMap((d) => diffSteps(d).map(([name, amt]) => ({ store: d.store_name, name, amt }))), {
+    title: `리포트와 매출 현황의 차이 · ${rp.label}`,
+    notes: ['리포트는 메뉴 줄의 할인 전 정가 합계, 매출 현황은 주문별 결제 금액 합계입니다.', ...Object.values(DIFF_REASONS).map(([n, t]) => `${n}: ${t}`)],
+  });
+  const orders = stores.flatMap((d) => d.list);
+  if (!orders.length) return;
+  addTable(wb, '금액이 다른 주문', [
+    { header: '매장', key: 'store_name', width: 14 }, { header: '주문 시각', key: (o) => o.order_time || o.sale_date, width: 18 }, { header: '주문번호', key: 'inv_seq', width: 22 },
+    { header: '주문 구분', key: 'order_kind', width: 12 }, { header: '이유', key: (o) => DIFF_REASONS[o.reason][0], width: 26 }, { header: '메뉴', key: 'items', width: 60 },
+    WON('리포트', 'menu_amt'), WON('매출 현황', 'gross_amt'), WON('차이', 'diff'),
+  ], orders, { notes: ['매장마다 차이가 큰 순으로 200건까지'] });
+}
+
 export async function GET(req) {
   const user = await getUser();
   if (!user || user.must_change) return new Response('로그인이 필요합니다.', { status: 401 });
@@ -226,7 +245,8 @@ export async function GET(req) {
     const rp = reportPeriod(sp, addDays(todayKst(), -1));
     const wb = newWorkbook();
     for (const rep of buildMenuReport(await menuReportRows(rp.from, rp.to), sp.sort)) addMenuReportSheet(wb, rep);
-    if (!wb.worksheets.length) wb.addWorksheet('판매 없음');
+    if (wb.worksheets.length) reportDiffSheets(wb, rp, await reportDiff(rp.from, rp.to));
+    else wb.addWorksheet('판매 없음');
     return xlsxResponse(wb, `마마치킨_${rp.name}리포트_${rp.file}.xlsx`);
   }
   const view = VIEWS[sp.view] ? sp.view : 'overview';

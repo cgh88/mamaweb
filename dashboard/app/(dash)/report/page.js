@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import ExportButton from '@/components/ExportButton';
+import ReportDiff from '@/components/ReportDiff';
 import ReportCharts from '@/components/ReportCharts';
 import ReportPeriod from '@/components/ReportPeriod';
 import { requireUser } from '@/lib/auth';
@@ -7,6 +8,7 @@ import { half, pct, won } from '@/lib/format';
 import { CHICKEN_KINDS, KINDS, SORTS, buildMenuReport, otherKinds, reportPeriod, summarize } from '@/lib/menu-report';
 import { addDays, todayKst, withParams } from '@/lib/period';
 import { firstSaleDate, menuReportRows } from '@/lib/queries';
+import { reportDiff } from '@/lib/report-diff';
 
 export const metadata = { title: '일·주·월간 리포트 · 마마치킨' };
 
@@ -40,7 +42,7 @@ export default async function ReportPage({ searchParams }) {
   const yesterday = addDays(todayKst(), -1);
   const rp = reportPeriod(sp, yesterday);
   const sort = SORTS.some(([k]) => k === sp.sort) ? sp.sort : 'amt';
-  const [raw, firstDay] = await Promise.all([menuReportRows(rp.from, rp.to), firstSaleDate()]);
+  const [raw, firstDay, diffs] = await Promise.all([menuReportRows(rp.from, rp.to), firstSaleDate(), reportDiff(rp.from, rp.to)]);
   const first = firstDay || rp.from;
   const reports = buildMenuReport(raw, sort);
   const rep = reports.find((r) => r.store === sp.store) || reports[0];
@@ -54,7 +56,7 @@ export default async function ReportPage({ searchParams }) {
       <div className="head">
         <div>
           <h1>{rp.name} 리포트</h1>
-          <div className="muted">{rp.label} 메뉴별 매출 · 할인 전 정가 · 취소 차감</div>
+          <div className="muted">{rp.label} 메뉴별 매출 · 할인 전 정가 · 취소 차감{rep && <> · <a href="#diff">매출 현황과 금액이 다른 이유</a></>}</div>
         </div>
         <ExportButton view="report" sp={{ u: rp.unit, d: rp.to, sort }} />
       </div>
@@ -102,6 +104,8 @@ export default async function ReportPage({ searchParams }) {
               소스는 0원 선택 옵션 기준이며 「반반 ½」은 반반 치킨의 소스를 하나당 ½로, 「POS 횟수」는 POS 엑셀처럼 고른 소스마다 1회로 셉니다.
             </div>
           </section>
+
+          {diffs[rep.store] && <ReportDiff store={rep.store} d={diffs[rep.store]} />}
 
           <section className="panel">
             <div className="ph"><h2>메뉴별 상세</h2><span className="small muted">{won(rows.length)}줄 · 수량 {won(rows.reduce((a, r) => a + r.qty, 0))} · {won(rows.reduce((a, r) => a + r.amt, 0))}원</span></div>
