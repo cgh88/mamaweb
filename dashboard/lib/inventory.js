@@ -6,9 +6,18 @@ import { AVG_DAYS, evaluate } from './stock';
 /*
  * 식자재 소모량·재고
  *  - 소모량 = 주문상세(v_pos_sales_item) 수량 × 레시피(inv_recipe) — 옵션 행 포함, 취소는 음수 수량으로 상쇄
+ *  - 치킨 소스 = 소스 선택 레시피(반 마리 분량) × 부위·반반 배수, 본품 레시피의 소스는 고른 소스가 없을 때만
  *  - 레시피 키 = (분류, 표준 메뉴명). 같은 이름이라도 분류가 다르면 따로 (예: 베이스 소스 '마마양념' / 소스 선택 옵션 '마마양념')
  *  - 데이터는 매일 06:00에 어제까지 수집 → 재고 추정은 '어제 마감' 기준
  */
+
+// 치킨에 고른 소스는 부위·반반에 맞춘 배수(pos_sauce_factor, pos-sync/menu_map.py)를 곱함 — 치킨 소스 식자재에만 적용
+const RECIPE_JOIN = `JOIN (SELECT r0.*, r0.ingredient_id IN (
+         SELECT ingredient_id FROM inv_recipe
+         WHERE category = '옵션(소스선택)' OR (category = '옵션' AND std_name ~ '콘소메|스위트 ?[갈칼]릭|[아어]메리칸 ?징')) AS is_sauce
+       FROM inv_recipe r0) r ON r.category = i.category AND r.std_name = i.std_name
+     LEFT JOIN pos_sauce_factor sf0 ON sf0.inv_seq = i.inv_seq AND sf0.inv_nos = i.inv_nos AND r.is_sauce`;
+const USED = 'i.qty * r.qty * COALESCE(sf0.factor, 1)';
 
 // 레시피 대상이 아닌 분류 (금액 행)
 const NON_FOOD = `('배달비', '할인·조정', '요청사항')`;
@@ -61,9 +70,9 @@ export async function consumption(from, to, store) {
   const params = [from, to];
   const sc = storeCond(store, params);
   return q(
-    `SELECT g.id, g.name, g.unit, g.pack_name, g.pack_size, sum(i.qty * r.qty) AS used
+    `SELECT g.id, g.name, g.unit, g.pack_name, g.pack_size, sum(${USED}) AS used
      FROM v_pos_sales_item i
-     JOIN inv_recipe r ON r.category = i.category AND r.std_name = i.std_name
+     ${RECIPE_JOIN}
      JOIN inv_ingredient g ON g.id = r.ingredient_id
      WHERE i.sale_date BETWEEN $1 AND $2 AND ${sc}
      GROUP BY 1, 2, 3, 4, 5 ORDER BY 2`,
@@ -76,10 +85,10 @@ export async function consumptionByMenu(from, to, store) {
   const params = [from, to];
   const sc = storeCond(store, params);
   return q(
-    `SELECT r.ingredient_id, i.std_name, sum(i.qty) AS menu_qty, sum(i.qty * r.qty) AS used
-     FROM v_pos_sales_item i JOIN inv_recipe r ON r.category = i.category AND r.std_name = i.std_name
+    `SELECT r.ingredient_id, i.std_name, sum(i.qty) AS menu_qty, sum(${USED}) AS used
+     FROM v_pos_sales_item i ${RECIPE_JOIN}
      WHERE i.sale_date BETWEEN $1 AND $2 AND ${sc}
-     GROUP BY 1, 2 HAVING sum(i.qty * r.qty) > 0 ORDER BY 1, 4 DESC`,
+     GROUP BY 1, 2 HAVING sum(${USED}) > 0 ORDER BY 1, 4 DESC`,
     params,
   );
 }
@@ -89,8 +98,8 @@ export async function consumptionDaily(from, to, store, ingredientId) {
   const params = [from, to, ingredientId];
   const sc = storeCond(store, params);
   return q(
-    `SELECT i.sale_date AS d, sum(i.qty * r.qty) AS used
-     FROM v_pos_sales_item i JOIN inv_recipe r ON r.category = i.category AND r.std_name = i.std_name
+    `SELECT i.sale_date AS d, sum(${USED}) AS used
+     FROM v_pos_sales_item i ${RECIPE_JOIN}
      WHERE i.sale_date BETWEEN $1 AND $2 AND r.ingredient_id = $3 AND ${sc}
      GROUP BY 1 ORDER BY 1`,
     params,
@@ -129,8 +138,8 @@ export async function stockStatus(store) {
        SELECT r.ingredient_id, sum(r.qty) AS qty FROM inv_receipt r JOIN lc USING (ingredient_id)
        WHERE r.store_name = $1 AND r.receipt_date > lc.count_date GROUP BY 1),
      used AS (
-       SELECT r.ingredient_id, i.sale_date, sum(i.qty * r.qty) AS used
-       FROM v_pos_sales_item i JOIN inv_recipe r ON r.category = i.category AND r.std_name = i.std_name
+       SELECT r.ingredient_id, i.sale_date, sum(${USED}) AS used
+       FROM v_pos_sales_item i ${RECIPE_JOIN}
        WHERE i.store_name = $1 AND i.sale_date <= $2
          AND i.sale_date > LEAST((SELECT min(count_date) FROM lc), $2::date - $3::int)
        GROUP BY 1, 2)

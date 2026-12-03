@@ -93,6 +93,16 @@ CREATE TABLE IF NOT EXISTS pos_item_spicy (
   PRIMARY KEY (inv_seq, inv_nos)
 );
 
+-- 치킨 소스 사용량 배수 (식자재 소모량용). 수집할 때마다 다시 만듦 (refresh_sauce_factor)
+--   소스 선택 줄: 레시피는 반 마리 분량 → 부위별 전체 양(한마리·윙봉 20P는 2배 등), 반반이면 그 절반
+--   본품 줄: 고른 소스가 따로 있으면 0 (본품 레시피의 소스와 이중 집계 방지)
+CREATE TABLE IF NOT EXISTS pos_sauce_factor (
+  inv_seq TEXT NOT NULL,
+  inv_nos INTEGER NOT NULL,
+  factor  NUMERIC(8,4) NOT NULL,
+  PRIMARY KEY (inv_seq, inv_nos)
+);
+
 -- POS에서 삭제된 줄(data_stat='D')은 제외 (POS 메뉴별 매출과 같은 기준, 제외해야 상세 합계가 주문 총매출과 맞음)
 -- cut_line: 배달앱에서 치킨 이름으로 들어온 0원 줄 '윙, 봉(20조각)'·'다리(8조각)' 등은 본품이 따로 있는 부위 선택이므로 옵션으로 봄
 CREATE OR REPLACE VIEW v_pos_sales_item AS
@@ -464,6 +474,41 @@ def refresh_item_spicy(cur):
     return cur.rowcount
 
 
+# 레시피의 소스 양 기준: 한마리·윙봉 20P 150g / 순살·다리 130g / 콤보(다리4+윙봉10) 140g / 반마리·윙봉 10P 75g → 반 마리 분량(75g)의 배수
+SAUCE_PORTION = {'한마리 10P': 2, '윙봉 20P': 2, '순살 600g': 130 / 75, '다리 8P': 130 / 75, '콤보': 140 / 75}
+
+
+def refresh_sauce_factor(cur):
+    """치킨에 고른 소스의 사용량 배수 → pos_sauce_factor (전체 재생성). 반반 판정은 dashboard/lib/menu-report.js sauceSql과 같음"""
+    cur.execute('DELETE FROM pos_sauce_factor')
+    cur.execute("SELECT to_regclass('inv_recipe') IS NOT NULL")
+    if not cur.fetchone()[0]:
+        return 0
+    portion = ' '.join(f"WHEN '{c}' THEN {v:.4f}" for c, v in SAUCE_PORTION.items())
+    cur.execute(
+        f"""INSERT INTO pos_sauce_factor (inv_seq, inv_nos, factor)
+           WITH i AS (
+             SELECT inv_seq, inv_nos, item_text, category, std_name, cut,
+                    (NOT is_option AND category IN ('후라이드 치킨', '소스 치킨', '세트·기타')) AS main,
+                    (is_option AND category <> '요청사항' AND item_text !~ '리뷰' AND COALESCE(qtyprice, 0) = 0 AND COALESCE(sumprice, 0) = 0) AS free,
+                    (category = '옵션(소스선택)' OR item_text ~ '콘소메|스위트 ?[갈칼]릭|[아어]메리칸 ?징') AS sauce_name,
+                    count(*) FILTER (WHERE NOT is_option AND category IN ('후라이드 치킨', '소스 치킨', '세트·기타'))
+                      OVER (PARTITION BY inv_seq ORDER BY inv_nos) AS g
+             FROM v_pos_sales_item),
+           t AS (
+             SELECT i.*, free AND sauce_name AS sauce, free AND (sauce_name OR item_text ~ '후라이드') AS taste,
+                    free AND sauce_name AND EXISTS (SELECT 1 FROM inv_recipe r WHERE r.category = i.category AND r.std_name = i.std_name) AS counted
+             FROM i WHERE g > 0),
+           h AS (
+             SELECT *, COALESCE(bool_or(main AND item_text ~ '반반') OVER w, false) OR count(*) FILTER (WHERE taste) OVER w >= 2 AS half,
+                    bool_or(counted) OVER w AS picked, max(cut) FILTER (WHERE main) OVER w AS main_cut
+             FROM t WINDOW w AS (PARTITION BY inv_seq, g))
+           SELECT inv_seq, inv_nos, CASE WHEN main THEN 0 ELSE (CASE main_cut {portion} ELSE 1 END) * CASE WHEN half THEN 0.5 ELSE 1 END END
+           FROM h WHERE sauce OR (main AND picked AND category = '소스 치킨')"""
+    )
+    return cur.rowcount
+
+
 def schema_params():
     return {
         'channel_case': channel_case(), 'sale_type_case': sale_type_case(), 'app_case': app_case(),
@@ -521,6 +566,7 @@ def update(conn, reclassify=False, log=print):
             updated += bool(prev)
             inserted += not prev
         spicy = refresh_item_spicy(cur)
+        refresh_sauce_factor(cur)
     log(f'메뉴 매핑: 신규 {inserted}건, 재분류 {updated}건 (원본 메뉴명 {len(results)}개, 홈페이지 메뉴 {len(web_menu)}개, 스파이시 후라이드 {spicy}줄)')
     return inserted
 

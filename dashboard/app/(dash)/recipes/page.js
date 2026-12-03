@@ -33,7 +33,7 @@ export default async function RecipesPage({ searchParams }) {
       <div className="head">
         <div>
           <h1>레시피·식자재</h1>
-          <div className="muted">식자재를 등록하고, 표준 메뉴 1개(옵션 포함)에 들어가는 양을 입력하면 주문 데이터로 소모량과 재고를 계산합니다.</div>
+          <div className="muted">식자재를 등록하고, 표준 메뉴 1개(옵션 포함)에 들어가는 양을 입력하면 주문 데이터로 소모량과 재고를 계산합니다. 치킨 소스 선택 옵션은 반 마리 분량으로 넣으면 한마리·순살·다리·반반에 맞춰 자동으로 늘리거나 줄입니다.</div>
         </div>
       </div>
 

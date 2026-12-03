@@ -25,7 +25,7 @@ export default async function ConsumptionPage({ searchParams }) {
       <div className="head">
         <div>
           <h1>식자재 소모량</h1>
-          <div className="muted">{p.label} · 주문 수량 × 레시피로 계산한 이론 사용량 (취소 차감, 옵션 포함)</div>
+          <div className="muted">{p.label} · 주문 수량 × 레시피로 계산한 이론 사용량 (취소 차감, 옵션 포함, 치킨 소스는 부위·반반에 맞춘 양)</div>
         </div>
         <Link className="btn" href="/recipes">레시피 관리</Link>
       </div>
