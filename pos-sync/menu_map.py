@@ -85,6 +85,14 @@ CREATE TABLE IF NOT EXISTS pos_menu_map (
   PRIMARY KEY (src, menu_group, item_text)
 );
 
+-- 스파이시로 주문한 마일드 후라이드 줄. 수집할 때마다 다시 만듦 (refresh_item_spicy)
+--   본품 이름에 스파이시/스파이스가 있거나, 본품 다음 옵션 줄에서 스파이시/스파이스를 고른 경우 → 뷰에서 '마일드 …'를 '스파이시 …'로 표시
+CREATE TABLE IF NOT EXISTS pos_item_spicy (
+  inv_seq TEXT NOT NULL,
+  inv_nos INTEGER NOT NULL,
+  PRIMARY KEY (inv_seq, inv_nos)
+);
+
 CREATE OR REPLACE VIEW v_pos_sales_item AS
 SELECT
   d.store_code, d.sale_date, d.inv_seq, d.inv_nos, d.id_code,
@@ -95,8 +103,9 @@ SELECT
   COALESCE(m.is_option, d.id_code ~ '^[A-Z]' AND COALESCE(d.qtyprice, 0) = 0) AS is_option,
   m.menu_item_id,
   -- 메뉴명이 빈 행은 자동절사·취소 등 금액 조정 행 (매출 합계에는 포함)
-  COALESCE(m.std_name, CASE WHEN COALESCE(btrim(d.id_desc), '') = '' THEN '금액 조정'
-                            ELSE '미분류: ' || btrim(d.id_desc) END) AS std_name,
+  COALESCE(CASE WHEN sp.inv_seq IS NOT NULL THEN regexp_replace(m.std_name, '^마일드 ', '스파이시 ') ELSE m.std_name END,
+           CASE WHEN COALESCE(btrim(d.id_desc), '') = '' THEN '금액 조정'
+                ELSE '미분류: ' || btrim(d.id_desc) END) AS std_name,
   COALESCE(m.category, CASE WHEN COALESCE(btrim(d.id_desc), '') = '' THEN '할인·조정' ELSE '미분류' END) AS category,
   m.cut, m.flavor,
   d.qty, d.qtyprice, d.sumprice, d.dc_reason_desc,
@@ -106,7 +115,8 @@ LEFT JOIN store_info s ON s.store_code = d.store_code
 LEFT JOIN pos_menu_map m
   ON m.src = CASE WHEN d.id_code ~ '^[A-Z]' THEN 'APP' ELSE 'POS' END
  AND m.menu_group = CASE WHEN d.id_code ~ '^[A-Z]' THEN '' ELSE COALESCE(d.id_menuname, '') END
- AND m.item_text = btrim(d.id_desc);
+ AND m.item_text = btrim(d.id_desc)
+LEFT JOIN pos_item_spicy sp ON sp.inv_seq = d.inv_seq AND sp.inv_nos = d.inv_nos;
 
 -- 주문별 배달앱 (주문상세 메뉴코드 접두어). 수집할 때마다 다시 만듦 (refresh_order_app)
 CREATE TABLE IF NOT EXISTS pos_order_app (
@@ -417,6 +427,26 @@ def refresh_order_app(cur):
     return cur.rowcount
 
 
+def refresh_item_spicy(cur):
+    """스파이시로 주문한 마일드 후라이드 줄 → pos_item_spicy (전체 재생성). 매핑을 갱신한 뒤 실행"""
+    cur.execute('DELETE FROM pos_item_spicy')
+    # g = 주문 안에서 몇 번째 치킨·세트에 딸린 줄인지 (배달앱은 본품 다음에 고른 옵션이 이어짐)
+    cur.execute(
+        """INSERT INTO pos_item_spicy (inv_seq, inv_nos)
+           WITH i AS (
+             SELECT inv_seq, inv_nos, item_text, is_option, category, std_name,
+                    count(*) FILTER (WHERE NOT is_option AND category IN ('후라이드 치킨', '소스 치킨', '세트·기타'))
+                      OVER (PARTITION BY inv_seq ORDER BY inv_nos) AS g
+             FROM v_pos_sales_item),
+           h AS (
+             SELECT *, bool_or(is_option AND item_text ~ '스파이[시스]') OVER (PARTITION BY inv_seq, g) AS picked FROM i)
+           SELECT inv_seq, inv_nos FROM h
+           WHERE NOT is_option AND category = '후라이드 치킨' AND std_name ~ '^(마일드|스파이시) '
+             AND (item_text ~ '스파이[시스]' OR picked)"""
+    )
+    return cur.rowcount
+
+
 def schema_params():
     return {
         'channel_case': channel_case(), 'sale_type_case': sale_type_case(), 'app_case': app_case(),
@@ -473,7 +503,8 @@ def update(conn, reclassify=False, log=print):
             )
             updated += bool(prev)
             inserted += not prev
-    log(f'메뉴 매핑: 신규 {inserted}건, 재분류 {updated}건 (원본 메뉴명 {len(results)}개, 홈페이지 메뉴 {len(web_menu)}개)')
+        spicy = refresh_item_spicy(cur)
+    log(f'메뉴 매핑: 신규 {inserted}건, 재분류 {updated}건 (원본 메뉴명 {len(results)}개, 홈페이지 메뉴 {len(web_menu)}개, 스파이시 후라이드 {spicy}줄)')
     return inserted
 
 

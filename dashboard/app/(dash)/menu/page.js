@@ -109,12 +109,12 @@ export default async function MenuPage({ searchParams }) {
 
       <div className="grid3">
         <section className="panel">
-          <div className="ph"><h2>소스 선택 순위</h2><span className="small muted">옵션 선택 + 단일 소스 치킨</span></div>
+          <div className="ph"><h2>소스 선택 순위</h2><span className="small muted">옵션 선택 + 단일 소스 치킨 · 반반은 소스당 ½</span></div>
           {mix.sauces.length === 0 ? <div className="empty">데이터 없음</div> : mix.sauces.map((s) => (
             <div key={s.name} className="hrow">
               <span>{s.name}</span>
               <div className="track"><div className="fill" style={{ width: `${(s.n / sauceMax) * 100}%`, background: '#E5482B' }} /></div>
-              <span style={{ textAlign: 'right' }}>{won(s.n)}회 {!s.web && <span className="tag warn">미등록</span>}</span>
+              <span style={{ textAlign: 'right' }}>{s.n.toLocaleString('ko-KR', { maximumFractionDigits: 1 })}회 {!s.web && <span className="tag warn">미등록</span>}</span>
             </div>
           ))}
         </section>
