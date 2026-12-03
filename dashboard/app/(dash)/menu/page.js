@@ -28,7 +28,7 @@ export default async function MenuPage({ searchParams }) {
   const cutTotal = mix.cuts.reduce((s, r) => s + r.qty, 0);
   const cutMax = Math.max(1, ...mix.cuts.map((r) => r.qty));
   const flavorTotal = mix.flavors.reduce((s, r) => s + r.qty, 0);
-  const flavorColor = { 후라이드: '#E59A2F', '반반·소스선택': '#E5482B', '단일 소스': '#8F2412' };
+  const flavorColor = { 후라이드: '#E59A2F', 반반: '#E5482B', 양념: '#8F2412' };
   const sauceMax = Math.max(1, ...mix.sauces.map((r) => r.n));
   const co = Number(attach?.chicken_orders) || 0;
   const weeklyByMenu = [...new Set(weekly.map((r) => r.std_name))].map((name) => {
@@ -102,14 +102,14 @@ export default async function MenuPage({ searchParams }) {
                 </div>
               ))}
             </div>
-            <div className="small muted">반반·소스선택은 배달앱에서 소스를 옵션으로 고르는 메뉴입니다. 고른 소스는 아래 소스 순위에 반영됩니다.</div>
+            <div className="small muted">월간 리포트와 같은 구분입니다. 반반은 메뉴 이름에 반반이 있는 치킨, 양념은 그 외 소스 치킨입니다.</div>
           </section>
         </div>
       </div>
 
       <div className="grid3">
         <section className="panel">
-          <div className="ph"><h2>소스 선택 순위</h2><span className="small muted">옵션 선택 + 단일 소스 치킨 · 반반은 소스당 ½</span></div>
+          <div className="ph"><h2>소스 선택 순위</h2><span className="small muted">0원 소스 선택 횟수 · 월간 리포트와 같은 기준</span></div>
           {mix.sauces.length === 0 ? <div className="empty">데이터 없음</div> : mix.sauces.map((s) => (
             <div key={s.name} className="hrow">
               <span>{s.name}</span>

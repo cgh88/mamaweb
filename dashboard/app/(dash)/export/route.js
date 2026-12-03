@@ -183,7 +183,7 @@ async function menuSheets(wb, p, store, sp) {
     ...mix.cuts.map((r) => ({ g: '부위', name: r.cut, qty: r.qty, share: share(r.qty, cutT) })),
     ...mix.flavors.map((r) => ({ g: '맛', name: r.name, qty: r.qty, share: share(r.qty, flT) })),
     ...mix.sauces.map((r) => ({ g: '소스 선택', name: r.name, qty: r.n, share: null })),
-  ], { notes: ['소스 선택: 반반 치킨은 고른 소스 하나당 1/2로 집계'] });
+  ], { notes: ['소스 선택: 0원 소스 선택 줄의 횟수 (반반은 고른 소스마다 1회, 유료 디핑·이름에 소스가 있는 치킨 제외) — 월간 리포트와 같은 기준'] });
   const co = Number(attach?.chicken_orders) || 0;
   addTable(wb, '함께 주문', [
     { header: '치킨 주문과 함께', key: 'name', width: 18 }, INT('주문 수', 'n'), { header: '부착률(%)', key: (r) => share(r.n, co), fmt: 'pct', width: 10 },

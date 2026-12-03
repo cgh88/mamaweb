@@ -93,6 +93,8 @@ CREATE TABLE IF NOT EXISTS pos_item_spicy (
   PRIMARY KEY (inv_seq, inv_nos)
 );
 
+-- POS에서 삭제된 줄(data_stat='D')은 제외 (POS 메뉴별 매출과 같은 기준, 제외해야 상세 합계가 주문 총매출과 맞음)
+-- cut_line: 배달앱에서 치킨 이름으로 들어온 0원 줄 '윙, 봉(20조각)'·'다리(8조각)' 등은 본품이 따로 있는 부위 선택이므로 옵션으로 봄
 CREATE OR REPLACE VIEW v_pos_sales_item AS
 SELECT
   d.store_code, d.sale_date, d.inv_seq, d.inv_nos, d.id_code,
@@ -100,14 +102,15 @@ SELECT
        THEN COALESCE((%(channel_case)s), '배달앱(' || regexp_replace(d.id_code, '[0-9].*$', '') || ')')
        ELSE '매장' END                                    AS channel,
   btrim(d.id_desc)                                       AS item_text,
-  COALESCE(m.is_option, d.id_code ~ '^[A-Z]' AND COALESCE(d.qtyprice, 0) = 0) AS is_option,
-  m.menu_item_id,
+  (z.cut_line OR COALESCE(m.is_option, d.id_code ~ '^[A-Z]' AND COALESCE(d.qtyprice, 0) = 0)) AS is_option,
+  CASE WHEN NOT z.cut_line THEN m.menu_item_id END       AS menu_item_id,
   -- 메뉴명이 빈 행은 자동절사·취소 등 금액 조정 행 (매출 합계에는 포함)
-  COALESCE(CASE WHEN sp.inv_seq IS NOT NULL THEN regexp_replace(m.std_name, '^마일드 ', '스파이시 ') ELSE m.std_name END,
+  COALESCE(CASE WHEN z.cut_line THEN btrim(d.id_desc)
+                WHEN sp.inv_seq IS NOT NULL THEN regexp_replace(m.std_name, '^마일드 ', '스파이시 ') ELSE m.std_name END,
            CASE WHEN COALESCE(btrim(d.id_desc), '') = '' THEN '금액 조정'
                 ELSE '미분류: ' || btrim(d.id_desc) END) AS std_name,
-  COALESCE(m.category, CASE WHEN COALESCE(btrim(d.id_desc), '') = '' THEN '할인·조정' ELSE '미분류' END) AS category,
-  m.cut, m.flavor,
+  COALESCE(CASE WHEN z.cut_line THEN '옵션' ELSE m.category END, CASE WHEN COALESCE(btrim(d.id_desc), '') = '' THEN '할인·조정' ELSE '미분류' END) AS category,
+  CASE WHEN NOT z.cut_line THEN m.cut END AS cut, CASE WHEN NOT z.cut_line THEN m.flavor END AS flavor,
   d.qty, d.qtyprice, d.sumprice, d.dc_reason_desc,
   COALESCE(s.store_name, d.store_code)                   AS store_name
 FROM pos_order_detail d
@@ -116,7 +119,10 @@ LEFT JOIN pos_menu_map m
   ON m.src = CASE WHEN d.id_code ~ '^[A-Z]' THEN 'APP' ELSE 'POS' END
  AND m.menu_group = CASE WHEN d.id_code ~ '^[A-Z]' THEN '' ELSE COALESCE(d.id_menuname, '') END
  AND m.item_text = btrim(d.id_desc)
-LEFT JOIN pos_item_spicy sp ON sp.inv_seq = d.inv_seq AND sp.inv_nos = d.inv_nos;
+LEFT JOIN pos_item_spicy sp ON sp.inv_seq = d.inv_seq AND sp.inv_nos = d.inv_nos
+CROSS JOIN LATERAL (SELECT COALESCE(d.id_code ~ '^[A-Z]' AND COALESCE(d.qtyprice, 0) = 0 AND COALESCE(d.sumprice, 0) = 0
+                                    AND m.category IN ('후라이드 치킨', '소스 치킨'), false) AS cut_line) z
+WHERE d.data_stat IS DISTINCT FROM 'D';
 
 -- 주문별 배달앱 (주문상세 메뉴코드 접두어). 수집할 때마다 다시 만듦 (refresh_order_app)
 CREATE TABLE IF NOT EXISTS pos_order_app (
@@ -341,6 +347,14 @@ class Classifier:
             if burger:
                 category, std = burger
                 return {**r, 'category': category, 'std': std}
+
+        # 콤보 '콤보 후라이드 치킨(다리4P+윙봉10P)'과 '후라이드치킨+새우버거 or 감자튀김'은 이름에 +가 있어도 치킨 본품
+        if price >= 10000 and re.search(r'콤보', n) and re.search(r'다리4p윙봉10p', n):
+            flavor = detect_flavor(n)[0]
+            return {**r, 'category': '후라이드 치킨' if flavor == '후라이드' else '소스 치킨', 'cut': '콤보', 'flavor': flavor,
+                    'std': '후라이드 콤보' if flavor == '후라이드' else f'{flavor} 콤보'}
+        if price >= 10000 and re.match(r'후라이드 ?치킨 ?\+', text):
+            return {**r, 'category': '후라이드 치킨', 'cut': '한마리 10P', 'flavor': '후라이드', 'std': None}
 
         # 세트·플래터·이벤트 (치킨+사이드 묶음 등)
         if price >= 10000 and SET_MENU.search(text):

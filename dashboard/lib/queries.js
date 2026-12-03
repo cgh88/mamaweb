@@ -1,5 +1,5 @@
 import 'server-only';
-import { MENU_REPORT_SQL } from './menu-report';
+import { MENU_REPORT_SQL, sauceOf } from './menu-report';
 import { q, q1 } from './db';
 import { addDays } from './period';
 import { getAmount } from './amount-server';
@@ -224,36 +224,27 @@ export async function menuRanking(p, store, tab) {
   );
 }
 
-// 배달앱 맛 선택 옵션 중 '옵션(소스선택)'으로 분류되지 않는 것 (반반의 나머지 절반 판정용)
-const TASTE_OPTION = '^(후라이드|(마마 ?)?콘소메|스위트 ?[갈칼]릭|어메리칸 ?징)';
-
 export async function menuMix(p, store) {
   const params = [];
   const w = itemWhere(p.from, p.to, store, params);
-  // 소스 선택: 0원 옵션 행(옵션이므로 is_option 조건 없이) + 메뉴명에 소스가 적힌 치킨
+  // 소스 선택: 월간 리포트(POS 메뉴별 매출 엑셀)와 같은 기준 — 0원 소스 선택 줄만, 반반은 고른 소스마다 1회
   const sp = [p.from, p.to];
   const sw = storeItemWhere(store, sp);
-  const [cuts, flavors, sauces] = await Promise.all([
+  const [cuts, flavors, opts, webSauces] = await Promise.all([
     q(`SELECT cut, sum(qty) AS qty FROM v_pos_sales_item WHERE ${w} AND ${CHICKEN} AND cut IS NOT NULL GROUP BY 1 ORDER BY 2 DESC`, params),
-    q(`SELECT CASE WHEN flavor = '후라이드' THEN '후라이드' WHEN flavor = '반반·소스선택' THEN '반반·소스선택' ELSE '단일 소스' END AS name,
+    q(`SELECT CASE WHEN item_text ~ '반반' THEN '반반' WHEN category = '후라이드 치킨' THEN '후라이드' ELSE '양념' END AS name,
               sum(qty) AS qty FROM v_pos_sales_item WHERE ${w} AND ${CHICKEN} GROUP BY 1 ORDER BY 2 DESC`, params),
-    // g = 주문 안에서 몇 번째 치킨(세트)에 딸린 줄인지 — 배달앱은 본품 다음에 고른 옵션이 이어서 들어옴
-    // 반반(본품 이름에 '반반' 또는 한 치킨에 맛을 2개 이상 고름)이면 고른 소스를 하나당 1/2로 집계
-    q(`WITH i AS (
-         SELECT inv_seq, item_text, is_option, category, flavor, qty,
-                (NOT is_option AND (${CHICKEN} OR category = '세트·기타')) AS main,
-                (is_option AND (category = '옵션(소스선택)' OR item_text ~ '${TASTE_OPTION}')) AS taste,
-                count(*) FILTER (WHERE NOT is_option AND (${CHICKEN} OR category = '세트·기타')) OVER (PARTITION BY inv_seq ORDER BY inv_nos) AS g
-         FROM v_pos_sales_item WHERE sale_date BETWEEN $1 AND $2 AND ${sw}),
-       h AS (
-         SELECT *, (COALESCE(bool_or(main AND item_text ~ '반반') OVER w, false) OR count(*) FILTER (WHERE taste) OVER w >= 2) AS half
-         FROM i WINDOW w AS (PARTITION BY inv_seq, g))
-       SELECT h.flavor AS name, sum(h.qty * CASE WHEN h.category = '옵션(소스선택)' AND h.half THEN 0.5 ELSE 1 END)::float8 AS n,
-              bool_or(m.id IS NOT NULL) AS web
-       FROM h LEFT JOIN web_menu_items m ON m.category = '베이스 소스' AND m.name = h.flavor
-       WHERE h.flavor IS NOT NULL AND h.flavor NOT IN ('후라이드', '반반·소스선택')
-       GROUP BY 1 HAVING sum(h.qty) > 0 ORDER BY 2 DESC LIMIT 10`, sp),
+    q(`SELECT item_text, sum(qty)::float8 AS n FROM v_pos_sales_item
+       WHERE sale_date BETWEEN $1 AND $2 AND ${sw} AND COALESCE(qtyprice, 0) = 0 AND COALESCE(sumprice, 0) = 0 AND item_text IS NOT NULL GROUP BY 1`, sp),
+    q(`SELECT name FROM web_menu_items WHERE category = '베이스 소스'`),
   ]);
+  const web = new Set(webSauces.map((r) => r.name.replace(/ /g, '')));
+  const byName = new Map();
+  for (const r of opts) {
+    const name = sauceOf(r.item_text);
+    if (name) byName.set(name, (byName.get(name) || 0) + r.n);
+  }
+  const sauces = [...byName].filter(([, n]) => n > 0).map(([name, n]) => ({ name, n, web: web.has(name) })).sort((a, b) => b.n - a.n);
   return { cuts, flavors, sauces };
 }
 

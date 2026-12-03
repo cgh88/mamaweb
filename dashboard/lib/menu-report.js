@@ -48,7 +48,7 @@ function kindOf(r) {
 /** 스파이스/마일드: 맛 선택 옵션 또는 이름에 맛이 붙은 치킨 */
 const tasteOf = (name) => (/스파이[시스]/.test(name) ? '스파이시' : /마일드/.test(name) ? '마일드' : null);
 // 괄호 설명('양념소스에 …')에 다른 소스 이름이 섞여 있어 괄호를 떼고 판정 (POS에서 잘려 닫히지 않은 괄호 포함)
-const sauceOf = (name) => SAUCES.find(([, re]) => re.test(name.replace(/\([^)]*(\)|$)/g, '')))?.[0] || null;
+export const sauceOf = (name) => SAUCES.find(([, re]) => re.test(name.replace(/\([^)]*(\)|$)/g, '')))?.[0] || null;
 
 const CMP = {
   amt: (a, b) => b.amt - a.amt || b.qty - a.qty,

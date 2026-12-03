@@ -98,7 +98,7 @@ export default async function ReportPage({ searchParams }) {
             </div>
             <div className="small muted">
               두 번째 표의 양념 = 반반 + 양념 · 사이드에는 버켓·디핑소스·치킨무·배달료 포함 · 마일드/스파이시는 맛을 고른 주문만(매장 POS 주문은 맛 기록 없음) ·
-              소스는 0원 선택 옵션 횟수로, 반반은 고른 소스마다 1회씩 셉니다(메뉴 분석 화면은 ½씩).
+              소스는 0원 선택 옵션 횟수로, 반반은 고른 소스마다 1회씩 셉니다.
             </div>
           </section>
 
