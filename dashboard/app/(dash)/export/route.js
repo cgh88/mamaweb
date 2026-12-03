@@ -1,13 +1,15 @@
 import { getUser } from '@/lib/auth';
 import { getAmount } from '@/lib/amount-server';
-import { addDays, parsePeriod } from '@/lib/period';
+import { addDays, parsePeriod, todayKst } from '@/lib/period';
 import { WEEKDAYS } from '@/lib/format';
 import { addInfo, addTable, newWorkbook, xlsxResponse } from '@/lib/excel';
 import {
-  MENU_TAB_NAMES, attachRates, byApp, byType, dailyRecent, exportDailyStore, exportMenuSales, heatmap, menuMix, menuRanking,
+  MENU_TAB_NAMES, attachRates, byApp, byType, dailyRecent, exportDailyStore, exportMenuSales, heatmap, menuMix, menuReportRows, menuRanking,
   monthlyByStore, orderItems, orderList, overview, storeBreakdown, typeByChannel, typeTrend, weeklyTop,
 } from '@/lib/queries';
 import { filterRanking } from '@/lib/menu-filter';
+import { buildMenuReport, reportPeriod } from '@/lib/menu-report';
+import { addMenuReportSheet } from '@/lib/menu-report-excel';
 import { channelLabel, parseOrderFilters } from '../orders/filters';
 
 export const dynamic = 'force-dynamic';
@@ -219,6 +221,14 @@ export async function GET(req) {
   const user = await getUser();
   if (!user || user.must_change) return new Response('로그인이 필요합니다.', { status: 401 });
   const sp = Object.fromEntries(new URL(req.url).searchParams);
+  if (sp.view === 'report') {
+    // 일간·주간·월간 리포트: 첨부 양식처럼 매장마다 시트 하나 (왼쪽 메뉴별 상세, 오른쪽 요약표)
+    const rp = reportPeriod(sp, addDays(todayKst(), -1));
+    const wb = newWorkbook();
+    for (const rep of buildMenuReport(await menuReportRows(rp.from, rp.to), sp.sort)) addMenuReportSheet(wb, rep);
+    if (!wb.worksheets.length) wb.addWorksheet('판매 없음');
+    return xlsxResponse(wb, `마마치킨_${rp.name}리포트_${rp.file}.xlsx`);
+  }
   const view = VIEWS[sp.view] ? sp.view : 'overview';
   const p = parsePeriod(sp, VIEWS[view].def);
   const store = sp.store || '';

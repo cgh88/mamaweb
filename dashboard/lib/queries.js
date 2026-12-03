@@ -1,4 +1,5 @@
 import 'server-only';
+import { MENU_REPORT_SQL } from './menu-report';
 import { q, q1 } from './db';
 import { addDays } from './period';
 import { getAmount } from './amount-server';
@@ -307,6 +308,10 @@ export async function storeInfoRows() {
      ORDER BY 3, 1`,
   );
 }
+
+// ---------------------------------------------------------------- 일간·주간·월간 리포트 (메뉴별 매출)
+export const menuReportRows = (from, to) => q(MENU_REPORT_SQL, [from, to]);
+export const firstSaleDate = async () => (await q1('SELECT min(sale_date) AS d FROM pos_order_header'))?.d;
 
 // ---------------------------------------------------------------- 메뉴 매핑
 export async function mappingStats() {

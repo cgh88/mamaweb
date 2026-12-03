@@ -7,6 +7,7 @@ import { logout } from '@/app/login/actions';
 
 const NAV = [
   ['분석', [['/', '매출 현황'], ['/insights', '외부 인사이트'], ['/channel', '채널 분석'], ['/time', '시간 분석'], ['/menu', '메뉴 분석'], ['/stores', '매장 비교'], ['/orders', '주문 리포트']]],
+  ['리포트', [['/report', '일·주·월간 리포트']]],
   ['재고', [['/consumption', '식자재 소모량'], ['/inventory', '재고·안전재고']]],
   ['데이터 관리', [['/mapping', '메뉴 매핑 관리'], ['/recipes', '레시피·식자재'], ['/settings', '설정', 'super']]],
   ['도움', [['/help', '도움말·개선 요청'], ['/feedback', '개선 요청 관리', 'super']]],
