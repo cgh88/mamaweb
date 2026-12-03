@@ -7,11 +7,11 @@ const fill = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } }
 const thin = { style: 'thin', color: { argb: 'FF808080' } };
 const BOX = { top: thin, bottom: thin, left: thin, right: thin };
 
-/** 매장 시트: A~H 메뉴별 상세, J~N 요약표, P~Q 소스. 요약은 H열(구분)을 SUMIF로 더하므로 엑셀에서 구분을 고치면 다시 계산됨 */
+/** 매장 시트: A~H 메뉴별 상세, J~N 요약표, P~R 소스. 요약은 H열(구분)을 SUMIF로 더하므로 엑셀에서 구분을 고치면 다시 계산됨 */
 export function addMenuReportSheet(wb, rep) {
   const ws = wb.addWorksheet(rep.store.replace(/[\\/?*[\]:]/g, '·').slice(0, 31), { views: [{ state: 'frozen', ySplit: 2 }] });
   const heads = ['가맹점명', '메뉴분류', '메뉴코드', '메뉴명', '메뉴단가', '주문 건수', '주문금액', '구분'];
-  [14, 18, 12, 62, 11, 10, 14, 11, 3, 11, 13, 9, 14, 9, 3, 13, 9].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+  [14, 18, 12, 62, 11, 10, 14, 11, 3, 11, 13, 9, 14, 9, 3, 13, 10, 10].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
   heads.forEach((h, i) => {
     const c = ws.getCell(1, i + 1);
     c.value = h; c.font = { bold: true }; c.fill = fill('FFDDDDDD'); c.alignment = { horizontal: 'center' };
@@ -88,6 +88,7 @@ export function addMenuReportSheet(wb, rep) {
     ...otherKinds(rep).map((name) => [name, sumif(name, 'G', 0).formula, k[name].amt, FILL[name]]),
   ]);
   table(24, ['마일드', '스파이시'].map((t) => [t, null, rep.taste[t], TASTE_FILL[t], 'FFFFFFFF']));
-  rep.sauces.forEach((x, i) => { put(`P${3 + i}`, x.name); put(`Q${3 + i}`, x.qty, { fmt: N }); });
+  ['소스', '반반 1/2', 'POS 횟수'].forEach((h, i) => put(`${'PQR'[i]}2`, h, { bold: true, right: i > 0 }));
+  rep.sauces.forEach((x, i) => { put(`P${3 + i}`, x.name); put(`Q${3 + i}`, x.qty, { fmt: '#,##0.0' }); put(`R${3 + i}`, x.picks, { fmt: N }); });
   return ws;
 }

@@ -1,5 +1,5 @@
 import 'server-only';
-import { MENU_REPORT_SQL, sauceOf } from './menu-report';
+import { MENU_REPORT_SQL, sauceSql, sumSauces } from './menu-report';
 import { q, q1 } from './db';
 import { addDays } from './period';
 import { getAmount } from './amount-server';
@@ -10,7 +10,7 @@ const revCol = async () => (await getAmount()).col;
 /*
  * 집계 기준
  *  - 매출 금액: 주문 헤더(v_pos_order) 기준. 기본 순매출(sub_tot, 할인·부가세 제외), 화면에서 실매출·총매출 선택
- *    취소(sale_stat='B')는 음수로 들어와 합계에서 상쇄
+ *    반품(sale_stat='B')은 음수로 들어와 합계에서 상쇄, 주문 취소('Y')는 뷰에서 0원
  *  - 주문 수: 취소가 아닌 주문 건수
  *  - 메뉴: 주문상세(v_pos_sales_item) 수량, 옵션 행 제외 — 상세 금액은 할인 전 정가라 매출로 쓰지 않음
  *  - 매장: store_info의 매장명 단위 (같은 매장의 POS 코드 변경은 하나로 합쳐짐)
@@ -227,24 +227,17 @@ export async function menuRanking(p, store, tab) {
 export async function menuMix(p, store) {
   const params = [];
   const w = itemWhere(p.from, p.to, store, params);
-  // 소스 선택: 월간 리포트(POS 메뉴별 매출 엑셀)와 같은 기준 — 0원 소스 선택 줄만, 반반은 고른 소스마다 1회
   const sp = [p.from, p.to];
   const sw = storeItemWhere(store, sp);
   const [cuts, flavors, opts, webSauces] = await Promise.all([
     q(`SELECT cut, sum(qty) AS qty FROM v_pos_sales_item WHERE ${w} AND ${CHICKEN} AND cut IS NOT NULL GROUP BY 1 ORDER BY 2 DESC`, params),
     q(`SELECT CASE WHEN item_text ~ '반반' THEN '반반' WHEN category = '후라이드 치킨' THEN '후라이드' ELSE '양념' END AS name,
               sum(qty) AS qty FROM v_pos_sales_item WHERE ${w} AND ${CHICKEN} GROUP BY 1 ORDER BY 2 DESC`, params),
-    q(`SELECT item_text, sum(qty)::float8 AS n FROM v_pos_sales_item
-       WHERE sale_date BETWEEN $1 AND $2 AND ${sw} AND COALESCE(qtyprice, 0) = 0 AND COALESCE(sumprice, 0) = 0 AND item_text IS NOT NULL GROUP BY 1`, sp),
+    q(sauceSql(sw), sp),
     q(`SELECT name FROM web_menu_items WHERE category = '베이스 소스'`),
   ]);
   const web = new Set(webSauces.map((r) => r.name.replace(/ /g, '')));
-  const byName = new Map();
-  for (const r of opts) {
-    const name = sauceOf(r.item_text);
-    if (name) byName.set(name, (byName.get(name) || 0) + r.n);
-  }
-  const sauces = [...byName].filter(([, n]) => n > 0).map(([name, n]) => ({ name, n, web: web.has(name) })).sort((a, b) => b.n - a.n);
+  const sauces = sumSauces(opts).filter((r) => r.qty > 0).map((r) => ({ name: r.name, n: r.qty, web: web.has(r.name) })).sort((x, y) => y.n - x.n);
   return { cuts, flavors, sauces };
 }
 
@@ -301,7 +294,10 @@ export async function storeInfoRows() {
 }
 
 // ---------------------------------------------------------------- 일간·주간·월간 리포트 (메뉴별 매출)
-export const menuReportRows = (from, to) => q(MENU_REPORT_SQL, [from, to]);
+export async function menuReportRows(from, to) {
+  const [rows, sauces] = await Promise.all([q(MENU_REPORT_SQL, [from, to]), q(sauceSql('TRUE'), [from, to])]);
+  return { rows, sauces };
+}
 export const firstSaleDate = async () => (await q1('SELECT min(sale_date) AS d FROM pos_order_header'))?.d;
 
 // ---------------------------------------------------------------- 메뉴 매핑

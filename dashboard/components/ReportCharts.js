@@ -1,4 +1,4 @@
-import { pct, won } from '@/lib/format';
+import { half, pct, won } from '@/lib/format';
 import { summarize } from '@/lib/menu-report';
 
 // 색은 항목에 고정 (매장·기간이 바뀌어도 같은 색). 색각 이상 구분·명도 검사를 통과한 조합
@@ -70,7 +70,7 @@ export default function ReportCharts({ reports }) {
   const taste = data.map(({ rep }) => { const vals = [pos(rep.taste['마일드']), pos(rep.taste['스파이시'])]; return { name: rep.store, vals, total: vals[0] + vals[1] }; });
   const oneSided = taste.filter((t) => t.total >= 20 && t.vals.some((v) => v === 0)).map((t) => t.name);
   const overall = (list, i) => pct(list.reduce((a, x) => a + x.vals[i], 0), list.reduce((a, x) => a + x.total, 0));
-  const sauces = reports[0].sauces.map(({ name }, i) => ({ name, qty: pos(reports.reduce((a, r) => a + r.sauces[i].qty, 0)), by: reports.map((r) => `${r.store} ${won(r.sauces[i].qty)}`).join(' · ') }))
+  const sauces = reports[0].sauces.map(({ name }, i) => ({ name, qty: pos(reports.reduce((a, r) => a + r.sauces[i].qty, 0)), by: reports.map((r) => `${r.store} ${half(r.sauces[i].qty)}`).join(' · ') }))
     .sort((a, b) => b.qty - a.qty);
   const sauceTotal = sauces.reduce((a, x) => a + x.qty, 0);
   const sauceMax = Math.max(1, sauces[0]?.qty || 0);
@@ -105,14 +105,14 @@ export default function ReportCharts({ reports }) {
             note={oneSided.length ? `${oneSided.join('·')}은 이 기간 POS에 한 가지 맛만 기록되어 실제 비중과 다를 수 있습니다.` : null} />
         </div>
         <section className="panel">
-          <div className="ph"><h2>소스 선택 순위</h2><span className="small muted">매장 합계 {won(sauceTotal)}회</span></div>
+          <div className="ph"><h2>소스 선택 순위</h2><span className="small muted">매장 합계 {half(sauceTotal)}회 · 반반은 소스 하나당 ½</span></div>
           {!sauceTotal ? <div className="empty">소스 선택 기록이 없습니다.</div> : (
             <div className="sauce-rank">
               {sauces.map((x, i) => (
-                <div key={x.name} className="sr" title={`${x.name} ${won(x.qty)}회 (${x.by})`}>
+                <div key={x.name} className="sr" title={`${x.name} ${half(x.qty)}회 (${x.by})`}>
                   <span className="muted">{i + 1}</span><span>{x.name}</span>
                   <div className="bar-t"><i style={{ width: `${(x.qty / sauceMax) * 100}%` }} /></div>
-                  <b>{pct(x.qty, sauceTotal)}%</b><span className="muted">{won(x.qty)}</span>
+                  <b>{pct(x.qty, sauceTotal)}%</b><span className="muted">{half(x.qty)}</span>
                 </div>
               ))}
             </div>

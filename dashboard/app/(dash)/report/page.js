@@ -3,7 +3,7 @@ import ExportButton from '@/components/ExportButton';
 import ReportCharts from '@/components/ReportCharts';
 import ReportPeriod from '@/components/ReportPeriod';
 import { requireUser } from '@/lib/auth';
-import { pct, won } from '@/lib/format';
+import { half, pct, won } from '@/lib/format';
 import { CHICKEN_KINDS, KINDS, SORTS, buildMenuReport, otherKinds, reportPeriod, summarize } from '@/lib/menu-report';
 import { addDays, todayKst, withParams } from '@/lib/period';
 import { firstSaleDate, menuReportRows } from '@/lib/queries';
@@ -93,12 +93,13 @@ export default async function ReportPage({ searchParams }) {
                 <ShareTable label="마일드와 스파이시" rows={['마일드', '스파이시'].map((t) => [t, rep.taste[t], TASTE_CLASS[t]])} />
               </div>
               <table className="rpt sauce" aria-label="소스 선택 수">
-                <tbody>{rep.sauces.map((x) => <tr key={x.name}><th>{x.name}</th><td>{won(x.qty)}</td></tr>)}</tbody>
+                <thead><tr><th /><th>반반 ½</th><th>POS 횟수</th></tr></thead>
+                <tbody>{rep.sauces.map((x) => <tr key={x.name}><th>{x.name}</th><td>{half(x.qty)}</td><td className="muted">{won(x.picks)}</td></tr>)}</tbody>
               </table>
             </div>
             <div className="small muted">
               두 번째 표의 양념 = 반반 + 양념 · 사이드에는 버켓·디핑소스·치킨무·배달료 포함 · 마일드/스파이시는 맛을 고른 주문만(매장 POS 주문은 맛 기록 없음) ·
-              소스는 0원 선택 옵션 횟수로, 반반은 고른 소스마다 1회씩 셉니다.
+              소스는 0원 선택 옵션 기준이며 「반반 ½」은 반반 치킨의 소스를 하나당 ½로, 「POS 횟수」는 POS 엑셀처럼 고른 소스마다 1회로 셉니다.
             </div>
           </section>
 

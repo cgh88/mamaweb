@@ -130,7 +130,8 @@ CREATE TABLE IF NOT EXISTS pos_order_app (
   app     TEXT NOT NULL
 );
 
--- 주문 헤더 + 매장명 + 판매유형 + 주문 채널. 매출 금액 집계는 이 뷰에서 (취소는 음수로 차감)
+-- 주문 헤더 + 매장명 + 판매유형 + 주문 채널. 매출 금액 집계는 이 뷰에서
+--   취소: sale_stat 'B' 반품(음수 금액으로 원 주문과 상쇄) / 'Y' 주문 취소(받은 돈이 없는데 금액이 남아 있는 경우가 있어 0원으로 봄)
 --   sale_type_name: POS 판매유형 (1001 매장 / 1002 배달 / 1003 포장). 배민·쿠팡 포장 주문도 POS에 포장으로 들어오며
 --                   주문상세 qty_delivery/qty_packing 플래그와 전부 일치함 (2026-11 확인)
 --                   단, 판매유형 '매장'이라도 테이블 그룹이 '포장'이면 포장 (POS 테이블 화면에서 받은 포장 주문)
@@ -146,10 +147,11 @@ SELECT
   h.sale_type,
   CASE WHEN a.app IS NULL AND h.sale_type = '1001' AND h.tbl_cla1name = '포장' THEN '포장'
        ELSE COALESCE((%(sale_type_case)s), h.sale_type) END AS sale_type_name,
-  h.sale_stat, (h.sale_stat = 'B') AS is_cancel,
-  h.grand_total, h.net_amt, h.dc_amt, h.qty_sum,
-  h.sub_tot, h.tax_tot, h.gross_amt,
-  h.product_amt, h.ax_card, h.ax_cash, h.ax_etc, h.ret_inv_seq, h.dc_reason_desc,
+  h.sale_stat, COALESCE(h.sale_stat IN ('B', 'Y'), false) AS is_cancel,
+  (h.grand_total * v.k)::numeric(15,2) AS grand_total, (h.net_amt * v.k)::numeric(15,2) AS net_amt, (h.dc_amt * v.k)::numeric(15,2) AS dc_amt, h.qty_sum,
+  (h.sub_tot * v.k)::numeric(15,2) AS sub_tot, (h.tax_tot * v.k)::numeric(15,2) AS tax_tot, (h.gross_amt * v.k)::numeric(15,2) AS gross_amt,
+  (h.product_amt * v.k)::numeric(15,2) AS product_amt, (h.ax_card * v.k)::numeric(15,2) AS ax_card,
+  (h.ax_cash * v.k)::numeric(15,2) AS ax_cash, (h.ax_etc * v.k)::numeric(15,2) AS ax_etc, h.ret_inv_seq, h.dc_reason_desc,
   COALESCE((%(app_case)s), '매장') AS order_channel,
   CASE WHEN a.app IS NOT NULL THEN COALESCE((%(app_short_case)s), a.app) || ' ' || COALESCE((%(sale_type_case)s), h.sale_type)
        WHEN h.sale_type = '1001' THEN
@@ -162,7 +164,8 @@ SELECT
   NULLIF(h.tbl_cla1name, '') AS table_group
 FROM pos_order_header h
 LEFT JOIN store_info s ON s.store_code = h.store_code
-LEFT JOIN pos_order_app a ON a.inv_seq = h.inv_seq;
+LEFT JOIN pos_order_app a ON a.inv_seq = h.inv_seq
+CROSS JOIN LATERAL (SELECT CASE WHEN h.sale_stat = 'Y' THEN 0 ELSE 1 END AS k) v;
 """
 
 

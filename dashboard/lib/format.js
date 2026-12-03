@@ -1,5 +1,7 @@
 export const won = (n) => Math.round(Number(n) || 0).toLocaleString('ko-KR');
 export const num = won;
+/** 1/2 단위가 나올 수 있는 횟수 (12.5) */
+export const half = (n) => (Number(n) || 0).toLocaleString('ko-KR', { maximumFractionDigits: 1 });
 export const man = (n) => Math.round((Number(n) || 0) / 10000).toLocaleString('ko-KR');
 
 /** 큰 금액을 '7억 1,278만원'처럼 */

@@ -109,7 +109,7 @@ export default async function MenuPage({ searchParams }) {
 
       <div className="grid3">
         <section className="panel">
-          <div className="ph"><h2>소스 선택 순위</h2><span className="small muted">0원 소스 선택 횟수 · 월간 리포트와 같은 기준</span></div>
+          <div className="ph"><h2>소스 선택 순위</h2><span className="small muted">반반은 소스 하나당 ½ · 리포트와 같은 기준</span></div>
           {mix.sauces.length === 0 ? <div className="empty">데이터 없음</div> : mix.sauces.map((s) => (
             <div key={s.name} className="hrow">
               <span>{s.name}</span>

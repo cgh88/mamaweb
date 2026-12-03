@@ -19,6 +19,24 @@ export const MENU_REPORT_SQL = `
   GROUP BY 1, 2, 3, 4, 5
   HAVING sum(d.qty) <> 0 OR sum(d.sumprice) <> 0`;
 
+// 소스 선택 (메뉴 분석·리포트 공용): 0원 선택 줄만, '빼주세요' 같은 요청 줄은 제외. $1~$2 기간
+//  g = 주문 안에서 몇 번째 치킨(세트)에 딸린 줄인지 — 본품 다음에 고른 옵션이 이어서 들어옴
+//  반반(본품 이름에 '반반' 또는 한 치킨에 맛을 2개 이상 고름)이면 고른 소스를 하나당 1/2로. picks는 나누지 않은 POS 횟수
+export const sauceSql = (where) => `
+  WITH i AS (
+    SELECT inv_seq, store_name, item_text, qty,
+           (NOT is_option AND category IN ('후라이드 치킨', '소스 치킨', '세트·기타')) AS main,
+           (COALESCE(qtyprice, 0) = 0 AND COALESCE(sumprice, 0) = 0 AND category <> '요청사항') AS free,
+           (is_option AND category <> '요청사항' AND COALESCE(qtyprice, 0) = 0 AND COALESCE(sumprice, 0) = 0
+            AND (category = '옵션(소스선택)' OR item_text ~ '후라이드|콘소메|스위트 ?[갈칼]릭|[아어]메리칸 ?징')) AS taste,
+           count(*) FILTER (WHERE NOT is_option AND category IN ('후라이드 치킨', '소스 치킨', '세트·기타')) OVER (PARTITION BY inv_seq ORDER BY inv_nos) AS g
+    FROM v_pos_sales_item WHERE sale_date BETWEEN $1 AND $2 AND ${where}),
+  h AS (
+    SELECT *, g > 0 AND (COALESCE(bool_or(main AND item_text ~ '반반') OVER w, false) OR count(*) FILTER (WHERE taste) OVER w >= 2) AS half
+    FROM i WINDOW w AS (PARTITION BY inv_seq, g))
+  SELECT store_name, item_text, sum(qty)::float8 AS picks, sum(qty * CASE WHEN half THEN 0.5 ELSE 1 END)::float8 AS qty
+  FROM h WHERE free AND item_text IS NOT NULL GROUP BY 1, 2`;
+
 /** 구분 이름과 엑셀 칸 색 */
 export const KINDS = [
   ['후라이드', null], ['반반', 'FFB7DEE8'], ['양념', 'FFFCD5B4'], ['햄버거', 'FFFFFF00'], ['사이드', null], ['음료', 'FFDCE6F1'], ['주류', 'FFD5E8D4'], ['0원 옵션', 'FFF1EEE9'],
@@ -48,7 +66,13 @@ function kindOf(r) {
 /** 스파이스/마일드: 맛 선택 옵션 또는 이름에 맛이 붙은 치킨 */
 const tasteOf = (name) => (/스파이[시스]/.test(name) ? '스파이시' : /마일드/.test(name) ? '마일드' : null);
 // 괄호 설명('양념소스에 …')에 다른 소스 이름이 섞여 있어 괄호를 떼고 판정 (POS에서 잘려 닫히지 않은 괄호 포함)
-export const sauceOf = (name) => SAUCES.find(([, re]) => re.test(name.replace(/\([^)]*(\)|$)/g, '')))?.[0] || null;
+const sauceOf = (name) => SAUCES.find(([, re]) => re.test(name.replace(/\([^)]*(\)|$)/g, '')))?.[0] || null;
+
+/** 소스 줄 → [{ name, qty(반반 1/2 적용), picks(POS 횟수) }] */
+export const sumSauces = (lines) => SAUCES.map(([name]) => {
+  const part = lines.filter((r) => sauceOf(r.item_text) === name);
+  return { name, qty: sum(part, 'qty'), picks: sum(part, 'picks') };
+});
 
 const CMP = {
   amt: (a, b) => b.amt - a.amt || b.qty - a.qty,
@@ -94,8 +118,8 @@ export function summarize(rep) {
   return { chicken: add(...CHICKEN_KINDS), sauced: add('반반', '양념') };
 }
 
-/** SQL 결과 → 매장별 { store, rows, total, kinds, taste, sauces } */
-export function buildMenuReport(raw, sort = 'amt') {
+/** SQL 결과(메뉴별 줄, 소스 줄) → 매장별 { store, rows, total, kinds, taste, sauces } */
+export function buildMenuReport({ rows: raw, sauces: sauceLines }, sort = 'amt') {
   const cmp = CMP[sort] || CMP.amt;
   const stores = [...new Set(raw.map((r) => r.store_name))];
   return stores.map((store) => {
@@ -107,8 +131,7 @@ export function buildMenuReport(raw, sort = 'amt') {
       return [k, { qty: sum(part, 'qty'), amt: sum(part, 'amt') }];
     }));
     const taste = Object.fromEntries(['마일드', '스파이시'].map((t) => [t, sum(rows.filter((r) => r.taste === t), 'qty')]));
-    const opts = rows.filter((r) => r.kind === '0원 옵션');
-    const sauces = SAUCES.map(([name]) => ({ name, qty: sum(opts.filter((r) => sauceOf(r.name) === name), 'qty') }));
+    const sauces = sumSauces(sauceLines.filter((r) => r.store_name === store));
     return { store, rows, total: { qty: sum(rows, 'qty'), amt: sum(rows, 'amt') }, kinds, taste, sauces };
   }).sort((a, b) => b.total.amt - a.total.amt);
 }

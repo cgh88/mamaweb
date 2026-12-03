@@ -44,7 +44,7 @@ async function addDailyRaw(wb, p, store) {
     { header: '매장', key: 'store_name', width: 12 }, { header: '판매유형', key: 'sale_type_name', width: 10 },
     INT('주문 수', 'orders'), INT('취소', 'cancels'),
     WON('총매출', 'gross'), WON('실매출', 'paid'), WON('부가세', 'tax'), WON('순매출', 'net'),
-  ], rows, { notes: ['취소 주문은 음수 금액으로 들어 있어 합계에서 상쇄됩니다.'] });
+  ], rows, { notes: ['반품은 음수 금액으로 들어 있어 합계에서 상쇄되고, 주문 취소는 0원입니다.'] });
 }
 
 /** 원자료: 주문 목록 + 주문 상세 */
@@ -183,7 +183,7 @@ async function menuSheets(wb, p, store, sp) {
     ...mix.cuts.map((r) => ({ g: '부위', name: r.cut, qty: r.qty, share: share(r.qty, cutT) })),
     ...mix.flavors.map((r) => ({ g: '맛', name: r.name, qty: r.qty, share: share(r.qty, flT) })),
     ...mix.sauces.map((r) => ({ g: '소스 선택', name: r.name, qty: r.n, share: null })),
-  ], { notes: ['소스 선택: 0원 소스 선택 줄의 횟수 (반반은 고른 소스마다 1회, 유료 디핑·이름에 소스가 있는 치킨 제외) — 월간 리포트와 같은 기준'] });
+  ], { notes: ['소스 선택: 0원 소스 선택 줄의 횟수 (반반은 고른 소스 하나당 1/2, 유료 디핑·이름에 소스가 있는 치킨 제외) — 월간 리포트와 같은 기준'] });
   const co = Number(attach?.chicken_orders) || 0;
   addTable(wb, '함께 주문', [
     { header: '치킨 주문과 함께', key: 'name', width: 18 }, INT('주문 수', 'n'), { header: '부착률(%)', key: (r) => share(r.n, co), fmt: 'pct', width: 10 },
@@ -237,7 +237,7 @@ export async function GET(req) {
   addInfo(wb, `마마치킨 ${VIEWS[view].title} 내보내기`, [
     ['기간', `${p.from} ~ ${p.to} (${p.days}일)`], ['매장', storeLabel(store)], ['금액 기준', `${amt.label} (${amt.desc})`],
     ['비교', p.cmpLabel], ['내려받은 시각', new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 16).replace('T', ' ') + ' (KST)'],
-    ['참고', '데이터는 매일 06:00에 전날까지 수집됩니다. 취소 주문은 음수로 들어 있어 합계에서 상쇄됩니다.'],
+    ['참고', '데이터는 매일 06:00에 전날까지 수집됩니다. 반품은 음수로 들어 있어 합계에서 상쇄되고, 주문 취소는 0원입니다.'],
   ]);
   if (view === 'overview') await overviewSheets(wb, p, store, amt);
   else if (view === 'channel') await channelSheets(wb, p, store, amt);
