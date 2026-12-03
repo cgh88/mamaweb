@@ -26,9 +26,9 @@ export default function SettingsForm({ group, items, current }) {
             <label htmlFor={`v_${it.key}`}>
               <span><b>{it.label}</b> <code className="small muted">{it.key}</code></span>
               {it.secret ? (
-                cur?.set ? <span className="tag on">저장됨 ••••{cur.hint}</span> : <span className="tag off">미설정 · 서버 .env 값 사용</span>
+                cur?.set ? <span className="tag on">저장됨 ••••{cur.hint}</span> : <span className="tag off">미설정{group.live ? '' : ' · 서버 .env 값 사용'}</span>
               ) : (
-                cur?.set ? <span className="tag on">저장됨</span> : <span className="tag off">미설정 · 기본값/.env 사용</span>
+                cur?.set ? <span className="tag on">저장됨</span> : <span className="tag off">미설정{group.live ? '' : ' · 기본값/.env 사용'}</span>
               )}
             </label>
             {it.multiline ? (
@@ -45,7 +45,7 @@ export default function SettingsForm({ group, items, current }) {
               {cur?.set && ` · ${fmt(cur.updated_at)} ${cur.updated_by || ''} 저장`}
             </span>
             {it.secret && cur?.set && (
-              <label className="check small"><input type="checkbox" name={`clear_${it.key}`} value="1" /> 저장된 값 삭제 (서버 .env 값으로 되돌림)</label>
+              <label className="check small"><input type="checkbox" name={`clear_${it.key}`} value="1" /> 저장된 값 삭제{group.live ? '' : ' (서버 .env 값으로 되돌림)'}</label>
             )}
           </div>
         );

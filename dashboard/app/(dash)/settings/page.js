@@ -37,7 +37,8 @@ export default async function SettingsPage() {
     settingRows(), settingHistory(), opsStatus(), accessState(user), userPasskeys(user.id).catch(() => []),
   ]);
   const keyOk = hasMasterKey();
-  const { pos, ext } = ops;
+  const { pos, ext, mail } = ops;
+  const mailReady = ['MAIL_HOST', 'MAIL_USER', 'MAIL_PASS', 'MAIL_TO'].every((k) => current[k]?.set);
 
   const status = [
     ['POS 매출 수집', pos.last_day ? `최근 데이터 ${pos.last_day} · 마지막 수집 ${fmt(pos.fetched_at)}` : '데이터 없음', '매일 06:00 (systemd mamapos-sync.timer)'],
@@ -45,6 +46,7 @@ export default async function SettingsPage() {
     ['날씨 관측', ext.weather_last ? `${ext.weather_last}까지` : '키 필요 (공공데이터포털)', '기상청 ASOS 일자료 · 서울'],
     ['단기예보', ext.forecast_at ? `발표 ${fmt(ext.forecast_at)}` : '키 필요 (공공데이터포털)', '기상청 단기예보 · 매장 동네'],
     ['경쟁 브랜드 소식', ext.news_at ? `마지막 수집 ${fmt(ext.news_at)} · ${ext.news_provider === 'naver' ? '네이버' : 'Google 뉴스'}` : '수집 전', '네이버 검색 API (없으면 Google 뉴스)'],
+    ['개선 요청 메일', !mailReady ? '설정 필요 (아래 「개선 요청 메일 알림」)' : !mail.at ? '설정됨 · 아직 보낸 메일 없음' : `마지막 발송 ${fmt(mail.at)} · ${mail.detail?.ok ? '성공' : `실패 (${mail.detail?.error || ''})`}`, '개선 요청이 들어올 때마다'],
     ['DB 백업', '매일 04:30 · 14일 보관', '서버 /var/backups/postgresql (pg_dump)'],
   ];
 
@@ -79,7 +81,7 @@ export default async function SettingsPage() {
         <section key={g.id} className="panel">
           <div className="ph"><h2>{g.title}</h2></div>
           <div className="small muted">{g.desc}</div>
-          <SettingsForm group={{ id: g.id, test: !!g.test }} items={g.items.map(plain)} current={current} />
+          <SettingsForm group={{ id: g.id, test: !!g.test, live: !!g.live }} items={g.items.map(plain)} current={current} />
         </section>
       ))}
 

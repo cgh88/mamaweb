@@ -35,13 +35,14 @@ export async function settingHistory(limit = 20) {
 /** 수집 상태 (운영 점검용) */
 export async function opsStatus() {
   const one = async (sql) => (await q(sql).catch(() => [{}]))[0] || {};
-  const [pos, ext, users] = await Promise.all([
+  const [pos, ext, users, mail] = await Promise.all([
     one(`SELECT max(sale_date) AS last_day, max(fetched_at) AS fetched_at, count(DISTINCT store_code) AS stores
          FROM pos_order_header WHERE sale_date >= current_date - 30`),
     one(`SELECT (SELECT max(day) FROM ext_weather) AS weather_last, (SELECT max(base_at) FROM ext_forecast) AS forecast_at,
                 (SELECT max(fetched_at) FROM ext_brand_news) AS news_at, (SELECT min(provider) FROM ext_brand_news) AS news_provider,
                 (SELECT max(day) FROM ext_holiday) AS holiday_last`),
     one(`SELECT count(*) AS n, max(last_login_at) AS last_login FROM dash_users`),
+    one(`SELECT at, detail FROM dash_audit WHERE action = 'feedback_mail' ORDER BY at DESC LIMIT 1`),
   ]);
-  return { pos, ext, users };
+  return { pos, ext, users, mail };
 }

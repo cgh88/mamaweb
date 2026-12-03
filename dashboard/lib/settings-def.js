@@ -44,6 +44,20 @@ export const SETTING_GROUPS = [
       },
     ],
   },
+  {
+    id: 'mail',
+    title: '개선 요청 메일 알림',
+    desc: '개선 요청이 들어오면 아래 주소로 메일을 보냅니다. 메일을 보낼 계정(SMTP)이 있어야 합니다. 연결 테스트를 누르면 시험 메일을 보냅니다.',
+    test: true,
+    live: true, // .env를 쓰지 않고 저장하면 바로 적용
+    items: [
+      { key: 'MAIL_HOST', label: '메일 서버 (SMTP)', help: '네이버 smtp.naver.com · Gmail smtp.gmail.com · 회사 메일은 메일 서비스 안내 참고', placeholder: 'smtp.naver.com', pattern: /^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/ },
+      { key: 'MAIL_PORT', label: '포트', help: '465(SSL) 또는 587(TLS), 비우면 465', placeholder: '465', pattern: /^(465|587)$/ },
+      { key: 'MAIL_USER', label: '보내는 계정', help: '메일 주소 전체 (이 주소로 발송됩니다)', placeholder: 'name@naver.com', pattern: /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/ },
+      { key: 'MAIL_PASS', label: '비밀번호', secret: true, noHint: true, help: '네이버·Gmail은 2단계 인증을 켠 뒤 만든 앱 비밀번호 (공백 없이)' },
+      { key: 'MAIL_TO', label: '받는 주소', help: '여러 명이면 쉼표로 구분', pattern: /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+(,\s*[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+){0,4}$/ },
+    ],
+  },
 ];
 
 export const SETTING_DEFS = Object.fromEntries(SETTING_GROUPS.flatMap((g) => g.items.map((i) => [i.key, { ...i, group: g.id }])));

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { q, q1 } from '@/lib/db';
 import { audit, requireSuper, verifyPassword } from '@/lib/auth';
 import { encrypt } from '@/lib/secret';
+import { mailConfig, missingMail, sendMail } from '@/lib/mail';
 import { settingValue } from '@/lib/settings';
 import { SETTING_GROUPS } from '@/lib/settings-def';
 import { addDays, todayKst } from '@/lib/period';
@@ -28,7 +29,7 @@ export async function saveSettings(_prev, fd) {
       if (clear) ops.push({ key: it.key, del: true });
       else if (v) {
         if (/\s/.test(v)) return { error: `${it.label}: 공백 없이 입력하세요.` };
-        ops.push({ key: it.key, value: encrypt(it.key, v), secret: true, hint: v.slice(-4) });
+        ops.push({ key: it.key, value: encrypt(it.key, v), secret: true, hint: it.noHint ? null : v.slice(-4) });
       }
       continue;
     }
@@ -65,7 +66,7 @@ export async function saveSettings(_prev, fd) {
   if (!changes.length) return { ok: '바뀐 내용이 없습니다.', at: Date.now() };
   await audit(user.id, 'setting_updated', { group: group.id, changes });
   revalidatePath('/settings');
-  return { ok: `저장했습니다 (${changes.map((c) => c.key).join(', ')}). 다음 수집(매일 06:00)부터 적용됩니다.`, at: Date.now() };
+  return { ok: `저장했습니다 (${changes.map((c) => c.key).join(', ')}). ${group.live ? '바로 적용됩니다.' : '다음 수집(매일 06:00)부터 적용됩니다.'}`, at: Date.now() };
 }
 
 // ---------------------------------------------------------------- 연결 테스트 (입력한 값 → 없으면 저장된 값)
@@ -127,11 +128,31 @@ async function testNews(fd) {
   return { error: `실패 (HTTP ${res.status}) ${short(err.errorMessage || err.message || err.errorCode)} — API HUB에서 NAVER 검색 > 뉴스를 선택했는지, ID와 Secret이 바뀌지 않았는지 확인하세요.` };
 }
 
+async function testMail(fd) {
+  const saved = await mailConfig();
+  const typed = Object.fromEntries(Object.keys(saved).map((k) => [k, String(fd.get(`v_${k}`) ?? '').trim()]));
+  const c = { ...typed, MAIL_PASS: typed.MAIL_PASS || saved.MAIL_PASS };
+  for (const it of SETTING_GROUPS.find((g) => g.id === 'mail').items) {
+    if (it.pattern && c[it.key] && !it.pattern.test(c[it.key])) return { error: `${it.label}: ${it.help}` };
+  }
+  // 저장된 비밀번호는 저장된 서버·계정으로만 보냄
+  if (!typed.MAIL_PASS && saved.MAIL_PASS && (c.MAIL_HOST !== saved.MAIL_HOST || c.MAIL_USER !== saved.MAIL_USER)) return { error: '메일 서버나 계정을 바꿨으면 비밀번호도 다시 입력하세요.' };
+  const miss = missingMail(c);
+  if (miss.length) return { error: `${miss.join('·')}을(를) 입력하세요.` };
+  try {
+    await sendMail(c, { subject: '[마마치킨 대시보드] 메일 알림 테스트', text: '개선 요청 메일 알림이 정상적으로 연결되었습니다.' });
+    return { ok: `시험 메일을 보냈습니다 (${c.MAIL_TO}). 받은 편지함과 스팸함을 확인한 뒤 저장하세요.` };
+  } catch (err) {
+    if (err.code === 'EAUTH') return { error: '로그인 실패: 계정과 앱 비밀번호, 메일 서비스의 SMTP 사용 설정을 확인하세요.' };
+    return { error: `발송 실패: ${short(err.message)}` };
+  }
+}
+
 export async function testSettings(_prev, fd) {
   const user = await requireSuper();
   const group = fd.get('group');
   try {
-    const r = group === 'pos' ? await testPos(fd) : group === 'weather' ? await testWeather(fd) : group === 'news' ? await testNews(fd) : { error: '테스트할 수 없는 항목입니다.' };
+    const r = group === 'pos' ? await testPos(fd) : group === 'weather' ? await testWeather(fd) : group === 'news' ? await testNews(fd) : group === 'mail' ? await testMail(fd) : { error: '테스트할 수 없는 항목입니다.' };
     await audit(user.id, 'setting_tested', { group, ok: !!r.ok });
     return { ...r, at: Date.now() };
   } catch (err) {
